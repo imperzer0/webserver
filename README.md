@@ -92,7 +92,7 @@ docker run --network=host -v webserver_certificates:/srv/certs \
 ## Modification
 
 `webserver` is a flexible application.<br/>
-If you want to implement custom functionality - go to `config.cpp`.<br/>
+If you want to implement custom functionality - go to `settings.cpp`.<br/>
 Follow the guidelines in the comments to configure it properly.<br/>
 Then you have to recompile and reinstall the application.
 

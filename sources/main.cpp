@@ -28,8 +28,8 @@ static void help()
     ::printf("Usage: " APPNAME " [OPTIONS]...\n");
     ::printf("Runs http(s) server.\n");
     ::printf("Options:\n");
-    ::printf("   --http_address    |    <ip address>  Listening on address w/ http. Default: %s\n", http_address);
-    ::printf("   --https_address   |    <ip address>  Listening on address w/ https. Default: %s\n", https_address);
+    ::printf("   --http_address    |    <ip address>  Listening on address for http connections. Default: %s\n", http_address);
+    ::printf("   --https_address   |    <ip address>  Listening on address for https connections. Default: %s\n", https_address);
     ::printf("** --tls             | t  <path>        Path to ssl keypair directory. If not specified - no tls.\n");
     ::printf("   --loglevel        | l  <level>       Set log level (from 0 to 4). Default: %d\n", log_level);
     ::printf("*  --email           | m  <email>       Send a verification link to a newly registered user from this email.\n");

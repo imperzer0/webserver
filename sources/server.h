@@ -23,7 +23,7 @@ extern const char* tls_path;
 extern const char* server_verification_email;
 extern const char* server_verification_email_password;
 extern const char* server_verification_smtp_server;
-extern int log_level, hexdump;
+extern long log_level, hexdump;
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
 extern pthread_mutex_t ftp_callback_mutex;

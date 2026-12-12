@@ -30,7 +30,7 @@ const char* tls_path = nullptr;
 const char* server_verification_email = nullptr;
 const char* server_verification_email_password = nullptr;
 const char* server_verification_smtp_server = "smtps://smtp.gmail.com:465";
-int log_level = 2, hexdump = 0;
+long log_level = 2, hexdump = 0;
 //// ////
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
@@ -54,7 +54,11 @@ static int s_signo = 0;
 static void signal_handle_print_details(int signo)
 {
     MG_ERROR(("[SIGNAL_HANDLER] Handling SIG%s(%d) \"%s\"...", sigabbrev_np(signo), signo, sigdescr_np(signo)));
-    signal(signo, SIG_DFL); // Continue as default
+    // Now revert back to the default action
+    signal(signo, SIG_DFL);
+    // Save last signal
+    // It is used in the main server loop.
+    // Once the signal stops being 0 (OK) the loop exists and the sever shuts down.
     s_signo = signo;
 }
 
@@ -70,46 +74,46 @@ static registered_path_handlers* handlers_start = nullptr;
 static registered_path_handlers* handlers_head = nullptr;
 
 
-/// Create /etc/webserver directory if does not exist
+/// Create /etc/webserver directory, if it does not exist
 inline void init_config_dir();
 
 
-/// Send icon resource string as regular file over http
+/// Send baked in resources as regular files
 inline void http_send_resource(
         struct mg_connection* connection, struct mg_http_message* msg, const char* rcdata, size_t rcsize,
         const char* mime_type
     );
 
-/// Send error page over http
+/// Send an error page
 inline void send_error_html(struct mg_connection* connection, int code, const char* color, const char* msg);
 
 
-/// Handle index page access
+/// Process index page requests
 inline void handle_index_html(struct mg_connection* connection, struct mg_http_message* msg);
 
-/// Handle favicon access
+/// Process favicon requests
 inline void handle_favicon_ico(struct mg_connection* connection, struct mg_http_message* msg);
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
 
-/// Handle filesystem access (mongoose default serve directory)
+/// Process directory contents requests
 inline void handle_dir_html(struct mg_connection* connection, struct mg_http_message* msg);
 
 #endif
 
-/// Handle user registration form GET access
+/// Process user registration form GET requests
 inline void handle_register_form_html(struct mg_connection* connection, struct mg_http_message* msg);
 
-/// Handle user registration POST request
+/// Process user registration POST requests
 inline void handle_register_html(struct mg_connection* connection, struct mg_http_message* msg);
 
-/// Handle user email verification request
+/// Process user email verification requests
 inline void handle_verify_html(struct mg_connection* connection, const struct mg_http_message* msg);
 
-/// Handle other resources request
+/// Process requests of other resources
 inline void handle_resources_html(struct mg_connection* connection, struct mg_http_message* msg);
 
-/// Add path handler to global linked list
+/// Adds a path handler to registered_path_handlers linked list
 void register_path_handler(const std::string& path, const std::string& description, path_handler_function fn)
 {
     MG_DEBUG(("Registering '%s' => '%s' path...", description.c_str(), path.c_str()));
@@ -142,7 +146,7 @@ void register_path_handler(const std::string& path, const std::string& descripti
     }
 }
 
-/// Iterate through registered handlers_start and try handle them
+/// Iterate through registered_path_handlers and execute them on match
 inline void handle_registered_paths(struct mg_connection* connection, struct mg_http_message* msg)
 {
     MG_DEBUG(("Handling non-builtin registered paths..."));
@@ -167,25 +171,33 @@ inline void handle_registered_paths(struct mg_connection* connection, struct mg_
 // Serve appropriate resources and perform actions upon client's request
 inline void handle_http_message(struct mg_connection* connection, struct mg_http_message* msg)
 {
-    // Serve index.html resource on '/', '/index.html'
     if (mg_match(msg->uri, _MATCH_CSTR("/")) ||
+        // Serve index.html resource on '/', '/index.html'
         mg_match(msg->uri, _MATCH_CSTR("/index.html")))
         handle_index_html(connection, msg);
-    else if (mg_match(msg->uri, _MATCH_CSTR("/favicon.ico"))) // Serve favicon.ico resource on '/favicon.ico'
+    else if (mg_match(msg->uri, _MATCH_CSTR("/favicon.ico")))
+        // Serve favicon.ico resource on '/favicon.ico'
         handle_favicon_ico(connection, msg);
 #ifdef ENABLE_FILESYSTEM_ACCESS // If FS access is enabled...
-    else if (mg_match(msg->uri, _MATCH_CSTR("/dir/#"))) // Let the user browse directories on '/dir/...'
+    else if (mg_match(msg->uri, _MATCH_CSTR("/dir/#")))
+        // Let the user browse directories on '/dir/...'
         handle_dir_html(connection, msg);
 #endif
-    else if (mg_match(msg->uri, _MATCH_CSTR("/register-form"))) // Serve register.html on '/register-form'
+    else if (mg_match(msg->uri, _MATCH_CSTR("/register-form")))
+        // Serve register.html on '/register-form'
         handle_register_form_html(connection, msg);
-    else if (mg_match(msg->uri, _MATCH_CSTR("/register"))) // Receive data from registration form
+    else if (mg_match(msg->uri, _MATCH_CSTR("/register")))
+        // Receive data from registration form
         handle_register_html(connection, msg);
-    else if (mg_match(msg->uri, _MATCH_CSTR("/verify/*"))) // Verify email address and serve verify.html
+    else if (mg_match(msg->uri, _MATCH_CSTR("/verify/*")))
+        // Verify email address and serve verify.html
         handle_verify_html(connection, msg);
-    else if (mg_match(msg->uri, _MATCH_CSTR("/resources/#"))) // Serve built-in resource files
+    else if (mg_match(msg->uri, _MATCH_CSTR("/resources/#")))
+        // Serve built-in resource files
         handle_resources_html(connection, msg);
-    else handle_registered_paths(connection, msg); // Handle other paths registered in [config.cpp]
+    else
+        // If no match - handle other paths registered in [settings.cpp]
+        handle_registered_paths(connection, msg);
 }
 
 
@@ -194,8 +206,10 @@ void client_handler(struct mg_connection* connection, int ev, void* ev_data)
 {
     if (connection->fn_data != nullptr && ev == MG_EV_ACCEPT) // When user starts a session
     {
-        std::string stls_path(tls_path);                 // TLS Certificate and Key folder
-        if (!stls_path.ends_with('/')) stls_path += '/'; // always '/' at the end
+        // TLS Certificate and Key folder
+        std::string stls_path(tls_path);
+        // Force '/' at the end of the path
+        if (!stls_path.ends_with('/')) stls_path += '/';
 
         std::string cert_path(stls_path); // Public Certificate
         cert_path += "cert.pem";
@@ -231,7 +245,7 @@ inline void init_config_dir() { mkdir_p(CONFIG_DIR); }
 /// Initialize server
 void server_initialize()
 {
-    // Create config directory - if does not exist
+    // Create the config directory - if it does not exist
     init_config_dir();
 
     // If the email has been defined, but the password is empty
@@ -245,40 +259,44 @@ void server_initialize()
     if (server_verification_email == nullptr || *server_verification_email == 0) // <- terminating character
     {
         // Print a warning
-        puts("[Server] ======= HEADS UP ======");
-        puts("[Server] Verification email was not configured. Entering unsafe mode!!!");
-        puts("[Server] !!! Heads up! Your server is vulnerable to spam attacks! !!!");
-        puts("[Server] Please, consider creating a google account and set it up as verification email.");
-        puts("[Server] ======= HEADS UP ======");
+        puts("[Server] ======= ATTENTION ======");
+        puts("[Server] Verification email was not configured. Entering unsafe mode!");
+        puts("[Server] Since the authenticity of user emails is not verified,");
+        puts("[Server] bad actors can create as many accounts as they want.");
+        puts("[Server] !!! Attention! Your server is vulnerable to spam attacks!");
+        puts("[Server] Please, consider creating a separate google account and");
+        puts("[Server] setting it up as a verification email.");
+        puts("[Server] You can learn how to do it from README.md");
+        puts("[Server] ======= ========= ======");
 
-        // If still not nullptr - delete it
+        // Delete them to free up memory.
         delete[] server_verification_email;
         delete[] server_verification_email_password;
         // And set to nullptr
         server_verification_email = server_verification_email_password = nullptr;
     }
 
-    // Initialize libcurl library
+    // Initializing curl...
     curl_global_init(CURL_GLOBAL_ALL);
 
-    // Handle SIGNALS properly
+    // Process critical SIGNALS
     signal(SIGINT, signal_handle_print_details);
     signal(SIGTERM, signal_handle_print_details);
     signal(SIGQUIT, signal_handle_print_details);
 
     mg_log_set(log_level); // Set log level for mongoose
-    mg_mgr_init(&manager); // Initialize mongoose
+    mg_mgr_init(&manager); // Initialize mongoose manager
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
     if (log_level >= MG_LL_INFO)
     {
-        // Print all ftp commands received in logs
+        // Print all ftp commands in debug logs
         ftp_injected<on_send_fn>::$().add([](const std::string& raw_message)
         {
             mutex_locker l(&ftp_callback_mutex); // Async
             MG_DEBUG((" [FTP] >> %.*s", raw_message.size(), raw_message.c_str()));
         });
-        // Print all ftp replies in logs
+        // Print all ftp replies in debug logs
         ftp_injected<on_receive_fn>::$().add([](const std::string& raw_message)
         {
             mutex_locker l(&ftp_callback_mutex); // Async
@@ -288,7 +306,7 @@ void server_initialize()
 #endif
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
-    register_additional_handlers(); // from config.cpp
+    register_additional_handlers(); // from settings.cpp
 
     // Anonymous user can view everyone's files, but not edit
     MG_DEBUG(("[FTP] Adding anonymous user to ftp server..."));
@@ -310,7 +328,7 @@ void server_run()
     {
         if (!((http_server_connection = mg_http_listen(&manager, http_address, client_handler, nullptr))))
         {
-            MG_ERROR(("Could not start listening on '%s'. Use 'http://ADDR:PORT' or just ':PORT' as http(s) address parameter", http_address));
+            MG_ERROR(("Could not start listening on '%s'. Use 'http://ADDR:PORT' as the http address parameter", http_address));
             exit(EXIT_FAILURE);
         }
     }
@@ -319,7 +337,7 @@ void server_run()
     {
         if (!((https_server_connection = mg_http_listen(&manager, https_address, client_handler, reinterpret_cast<void*>(1)))))
         {
-            MG_ERROR(("Could not start listening on %s. Use 'https://ADDR:PORT' or just ':PORT' as https address parameter", https_address));
+            MG_ERROR(("Could not start listening on %s. Use 'https://ADDR:PORT' as the https address parameter", https_address));
             https_server_connection = nullptr;
         }
     }
@@ -368,7 +386,11 @@ void server_run()
     }
 #endif
 
-    while (s_signo == 0) mg_mgr_poll(&manager, 1000);
+    // s_signo is the last SIGNAL
+    // Zero means that everything is OK
+    // But if the application receives. for example, a termination signal (SIGTERM) -
+    // the loop will stop and the server will shut down properly.
+    while (s_signo == 0) mg_mgr_poll(&manager, 1000); // timeout: 1s
 
     mg_mgr_free(&manager);
 #ifdef ENABLE_FILESYSTEM_ACCESS
@@ -389,7 +411,7 @@ inline void handle_index_html(struct mg_connection* connection, struct mg_http_m
     list_html += "<li><a href=\"/dir/\">Observe directory structure</a></li>\n"; // Add '/dir/' link
 #endif
     list_html += "<li><a href=\"/register-form\">Create a new account</a></li>\n"; // Add register link
-    // List other path handlers defined in config.cpp
+    // List other path handlers defined in settings.cpp
     for (auto* i = handlers_start; i != nullptr && i->data != nullptr; i = i->next)
     {
         list_html += "<li><a href=\"" + i->data->path_regex + "\">" + i->data->description + "</a></li>\n";
