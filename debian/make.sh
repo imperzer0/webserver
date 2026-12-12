@@ -52,11 +52,23 @@ set -- "${__POSITIONAL_ARGS__[@]}" # restore positional parameters
 
 
 
+DEB_update_upgrade() {
+  echo "-> DEB_update_upgrade()"
+
+  sudo apt-get update || exit 11;
+  sudo apt-get upgrade || exit 11;
+}
+
 DEB_install_deps() {
   echo "-> DEB_install_deps($pkgname)"
 
-  sudo apt-get install --yes ${makedepends[*]} || exit 10;
-  sudo apt-mark auto ${makedepends[*]};
+  # shellcheck disable=SC2048
+  for package in ${makedepends[*]}; do
+    if [[ "$(dpkg-query -W -f='${db:Status-Status}\n')" != "installed" ]]; then
+      sudo apt-get install --yes "$package" || exit 10;
+      sudo apt-mark auto "$package"
+    fi
+  done
 }
 
 DEB_init_dirs() {
@@ -160,6 +172,7 @@ DEB_dpkg_build() {
 
 
 if [ $JUSTLOAD -eq 0 ]; then
+  DEB_update_upgrade;
   DEB_install_deps;
   DEB_init_dirs;
   DEB_copy_files;
