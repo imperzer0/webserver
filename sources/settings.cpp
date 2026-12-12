@@ -14,6 +14,53 @@
 #include "../ftp/ftp_event_handler.h"
 #endif
 
+//
+// TODO: You can add email hostnames to one of these lists to filter out undesired email hosts
+// Note: If you leave a list empty it will have no effect
+//
+
+std::set<std::string> server_verification_email_hosts_whitelist{
+    // Add hostnames here as comma separated list of strings: "str1", "str2", "str3" ... "strn"
+};
+
+std::set<std::string> server_verification_email_hosts_blacklist{
+    // Add hostnames here as comma separated list of strings: "str1", "str2", "str3" ... "strn"
+};
+
+void file_stats_dashboard();
+
+/// Register user-defined web path and ftp handlers
+void register_additional_handlers()
+{
+    // TODO: You can create your own handlers over here
+    // There is a working example down below.
+    // And here are templates for your convenience.
+    //
+    // For http paths:
+    // register_path_handler(
+    //     "PATH", "DESCRIPTION",
+    //     [](struct mg_connection* connection, struct mg_http_message* msg)
+    //     {
+    //         // **Your code Here**
+    //     }
+    // );
+    //
+
+    // For ftp:
+    // You can inject code into 3 predefined spots:
+    //   on_receive_fn
+    //   on_process_fn
+    //   on_send_fn
+    //
+    // ftp_injected<on_..._fn>::$().add([](arguments...)
+    //     {
+    //         // **Your code Here**
+    //     }
+    // );
+
+    file_stats_dashboard();
+}
+
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
 typedef struct
@@ -25,13 +72,17 @@ typedef struct
 static dashboard_data statistics = {.recent_uploads_count = 0, .recent_uploaded_files = { }};
 
 
+// Registers a function for delayed execution.
+// .schedule() - registers it
+// .() - executes it
+// Works only with on_process_fn function type
 class scheduled_handler
 {
 public:
     scheduled_handler(
             on_process_fn fn, std::string ftp_command, std::string parameters,
             std::string ftp_working_directory, std::shared_ptr<::fineftp::FtpUser> ftp_user
-        ):
+        ) :
         handler(fn), ftp_command(std::move(ftp_command)), parameters(std::move(parameters)),
         ftp_working_directory(std::move(ftp_working_directory)), ftp_user(std::move(ftp_user)) { }
 
@@ -77,30 +128,10 @@ scheduled_handler* scheduled_handler::_this = new scheduled_handler();
 #endif
 
 
-/// Register user-defined web path and ftp handlers
-void register_additional_handlers()
+void file_stats_dashboard()
 {
-    // TODO: You can create your own handlers over here
-    // Template :
-    // register_path_handler(
-    // 		"PATH", "DESCRIPTION",
-    // 		[](struct mg_connection* connection, struct mg_http_message* msg)
-    // 		{
-    //          **Your code Here**
-    // 		}
-    // );
-    //
-    // add_custom_ftp_handler(
-    // 		[](const std::string& ftp_command, const std::string& parameters)
-    // 		{
-    //          **Your code Here**
-    // 		}
-    // );
-
-
 #ifdef ENABLE_FILESYSTEM_ACCESS
-    // Here is an exmple of a dashboard that shows statistics on uploaded files
-    // implemented as web path and ftp handlers
+    // Here is an example of a dashboard that counts uploaded files
     register_path_handler(
         "/dashboard", "View statistics on dashboard",
         [](struct mg_connection* connection, struct mg_http_message* msg)
@@ -124,10 +155,11 @@ void register_additional_handlers()
             std::shared_ptr<::fineftp::FtpUser> ftp_user
         )
         {
-            scheduled_handler::$()();
+            scheduled_handler::$()(); // Execute previously registered function
 
             if (ftp_command == "STOR")
             {
+                // Register for execution next time
                 scheduled_handler::$().schedule(
                     [](
                         const std::string& ftp_command, const std::string& parameters,
@@ -163,17 +195,3 @@ void register_additional_handlers()
         });
 #endif
 }
-
-
-///
-/// TODO: You can add email hostnames to one of this lists to filter out undesired email hosts
-/// Note: If you leave the list empty it will not take any effect
-///
-
-std::set<std::string> server_verification_email_hosts_whitelist{
-    // Add hostnames here as comma separated list of strings: "str1", "str2", "str3" ... "strn"
-};
-
-std::set<std::string> server_verification_email_hosts_blacklist{
-    // Add hostnames here as comma separated list of strings: "str1", "str2", "str3" ... "strn"
-};
