@@ -18,8 +18,8 @@ makepkg -sif
 Use [makepkg.sh](debpackage/makepkg.sh) to build and install the package
 
 ```bash
-cd debpackage;
-bash makepkg.sh -i
+cd debian;
+bash make.sh -i
 ```
 
 #### Docker

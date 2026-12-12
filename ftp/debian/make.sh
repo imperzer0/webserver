@@ -9,8 +9,8 @@ pkgdir="$(pwd)/$pkgname"
 srcdir="$(pwd)/src"
 
 
-MAKEPKG_init_dirs() {
-  echo "-> MAKEPKG_init_dirs($pkgname) in $(pwd)"
+DEB_init_dirs() {
+  echo "-> DEB_init_dirs($pkgname) in $(pwd)"
 
   rm -rfv "$srcdir" && echo "Removed old source directory" || exit 1;
   rm -rfv "$pkgdir" && echo "Removed old package directory" || exit 1;
@@ -20,15 +20,15 @@ MAKEPKG_init_dirs() {
   cd "$srcdir" || exit 1;
 }
 
-MAKEPKG_download_sources() {
-  echo "-> MAKEPKG_download_sources($pkgname:$srcdir) $(pwd)"
+DEB_download_sources() {
+  echo "-> DEB_download_sources($pkgname:$srcdir) $(pwd)"
 
   curl -LO "$url" || exit 2;
   tar -xvf "v$pkgver.tar.gz" -C "$srcdir/." || exit 2;
 }
 
-MAKEPKG_copy_files() {
-  echo "-> MAKEPKG_copy_files($pkgname) in $(pwd)"
+DEB_copy_files() {
+  echo "-> DEB_copy_files($pkgname) in $(pwd)"
 
   _srcprefix="../.."
 
@@ -39,6 +39,7 @@ MAKEPKG_copy_files() {
     "ftp_session.cpp.patch"
   )
 
+  # shellcheck disable=SC2048
   for _src in ${source[*]}; do
     cp -rfv "$_srcprefix/$_src" "$srcdir";
   done
@@ -49,14 +50,14 @@ MAKEPKG_copy_files() {
   cp -rfv "$srcdir/ftp_event_handler.h" "$srcdir/$pkgname-$pkgver/fineftp-server/src/"
 }
 
-MAKEPKG_install_deps() {
-  echo "-> MAKEPKG_install_deps($pkgname)"
+DEB_install_deps() {
+  echo "-> DEB_install_deps($pkgname)"
   sudo apt install -y "${makedepends[*]}" || exit 10;
   sudo apt-mark auto "${makedepends[*]}";
 }
 
-MAKEPKG_build() {
-  echo "-> MAKEPKG_build($pkgname) in $(pwd)"
+DEB_build() {
+  echo "-> DEB_build($pkgname) in $(pwd)"
 
   _cwd="$(pwd)"
 
@@ -70,8 +71,8 @@ MAKEPKG_build() {
   cd "$_cwd" || exit 6;
 }
 
-MAKEPKG_package() {
-  echo "-> MAKEPKG_package($pkgname-$pkgver) in $(pwd)"
+DEB_package() {
+  echo "-> DEB_package($pkgname-$pkgver) in $(pwd)"
 
   _cwd="$(pwd)"
 
@@ -83,8 +84,8 @@ MAKEPKG_package() {
   cd "$_cwd" || exit 7;
 }
 
-MAKEPKG_create_control_file() {
-  echo "-> MAKEPKG_create_control_file($pkgdir) in $(pwd)"
+DEB_create_control_file() {
+  echo "-> DEB_create_control_file($pkgdir) in $(pwd)"
   mkdir -p "$pkgdir/DEBIAN"
   cat <<EOF > "$pkgdir/DEBIAN/control"
 Package: $pkgname
@@ -98,19 +99,19 @@ Description: 📦 C++ FTP Server Library for Windows 🪟, Linux 🐧 & more �
 EOF
 }
 
-MAKEPKG_dpkg_build() {
-  echo "-> MAKEPKG_dpkg_build($pkgname) in $(pwd)"
+DEB_dpkg_build() {
+  echo "-> DEB_dpkg_build($pkgname) in $(pwd)"
 
   cd ..
   dpkg-deb --verbose --root-owner-group --build "./$pkgname" || exit 8;
 }
 
 
-MAKEPKG_init_dirs;
-MAKEPKG_download_sources;
-MAKEPKG_copy_files;
-MAKEPKG_install_deps;
-MAKEPKG_build;
-MAKEPKG_package;
-MAKEPKG_create_control_file;
-MAKEPKG_dpkg_build;
+DEB_init_dirs;
+DEB_download_sources;
+DEB_copy_files;
+DEB_install_deps;
+DEB_build;
+DEB_package;
+DEB_create_control_file;
+DEB_dpkg_build;
