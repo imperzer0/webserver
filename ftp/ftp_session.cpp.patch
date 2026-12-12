@@ -6,12 +6,13 @@ index 16d50d1..799f249 100755
  
  #include <file_man.h>
  
++#include <random>
 +#include "ftp_event_handler.cpp"
 +
  #include "filesystem.h"
  #include "ftp_message.h"
  #include "user_database.h"
-@@ -120,6 +122,7 @@ namespace fineftp
+@@ -120,6 +123,7 @@ namespace fineftp
  
    void FtpSession::sendRawFtpMessage(const std::string& raw_message)
    {
@@ -19,7 +20,7 @@ index 16d50d1..799f249 100755
      asio::post(command_strand_, [me = shared_from_this(), raw_message]()
                           {
                             const bool write_in_progress = !me->command_output_queue_.empty();
-@@ -213,6 +216,7 @@ namespace fineftp
+@@ -213,6 +217,7 @@ namespace fineftp
  #ifndef NDEBUG
                            me->output_ << "FTP << " << packet_string << std::endl;
  #endif
@@ -27,7 +28,7 @@ index 16d50d1..799f249 100755
  
                            me->handleFtpCommand(packet_string);
                          }));
-@@ -291,6 +295,8 @@ namespace fineftp
+@@ -291,6 +296,8 @@ namespace fineftp
        sendFtpMessage(FtpReplyCode::SYNTAX_ERROR_UNRECOGNIZED_COMMAND, "Unrecognized command");
      }
  
@@ -36,7 +37,7 @@ index 16d50d1..799f249 100755
      // Wait for next command
      if (!shutdown_requested_)
      {
-@@ -430,7 +436,14 @@ namespace fineftp
+@@ -430,7 +437,14 @@ namespace fineftp
        }
      }
  
