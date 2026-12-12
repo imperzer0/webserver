@@ -19,11 +19,11 @@
 # endif
 
 # ifndef DEFAULT_HTTP_SERVER_ADDRESS
-#  define DEFAULT_HTTP_SERVER_ADDRESS "http://0.0.0.0:80" // Accept all on port 80
+#  define DEFAULT_HTTP_SERVER_ADDRESS "http://127.0.0.1:80" // Localhost port 80
 # endif
 
 # ifndef DEFAULT_HTTPS_SERVER_ADDRESS
-#  define DEFAULT_HTTPS_SERVER_ADDRESS "https://0.0.0.0:443" // Accept all on port 443
+#  define DEFAULT_HTTPS_SERVER_ADDRESS "https://127.0.0.1:443" // Localhost port 443
 # endif
 
 # ifndef MAX_INLINE_FILE_SIZE
