@@ -33,8 +33,11 @@ static consteval size_t static_strlen(const char* str)
 }
 
 
-/// Return true if str starts with prefix
+/// Returns true if str starts with prefix
 extern bool starts_with(const char* str, const char* prefix);
+
+/// Splits ip:port string into a pair of <string, port_t>
+extern std::pair<std::string, unsigned long> split_address(const std::string& ip_and_port);
 
 /// Get Current Working Directory
 extern std::string getcwd();

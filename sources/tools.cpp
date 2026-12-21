@@ -44,6 +44,28 @@ bool starts_with(const char* str, const char* prefix)
     return true;
 }
 
+std::pair<std::string, unsigned long> split_address(const std::string& ip_and_port)
+{
+    std::string host;
+    host.reserve(4 * 4 + 6);
+    int colon = 0;
+    for (; colon < ip_and_port.size(); ++colon)
+    {
+        if (ip_and_port[colon] == ':')
+            break;
+        host.push_back(ip_and_port[colon]);
+    }
+
+    if (host.empty())
+        host = "127.0.0.1";
+
+    ++colon;
+
+    unsigned long port = std::stoul(ip_and_port.substr(colon));
+
+    return {std::move(host), port};
+}
+
 
 //// Path/FS ////
 
