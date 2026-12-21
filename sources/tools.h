@@ -6,15 +6,20 @@
 
 #include <string>
 
-
+// Locks the scope it's initialized in
 class mutex_locker
 {
-private:
-	pthread_mutex_t* mutex;
-public:
-	explicit mutex_locker(pthread_mutex_t* mutex);
+    pthread_mutex_t* mutex;
 
-	~mutex_locker();
+public:
+    explicit mutex_locker(pthread_mutex_t* mutex);
+
+    ~mutex_locker();
+
+    mutex_locker(const mutex_locker&) = delete;
+    mutex_locker& operator=(const mutex_locker&) = delete;
+    mutex_locker(mutex_locker&&) = delete;
+    mutex_locker& operator=(mutex_locker&&) = delete;
 };
 
 
@@ -22,20 +27,20 @@ public:
 //  * Keep here - it needs to be accessible directly - without linking
 static consteval size_t static_strlen(const char* str)
 {
-	size_t len = 0;
-	for (; *str; ++len, ++str);
-	return len;
+    size_t len = 0;
+    for (; *str; ++len, ++str);
+    return len;
 }
 
 
 /// Return true if str starts with prefix
 extern bool starts_with(const char* str, const char* prefix);
 
-/// Erase all seq occurrences in str
-extern std::string erase_all(const std::string& str, const std::string& seq);
-
 /// Get Current Working Directory
 extern std::string getcwd();
+
+/// Resolve Absolute Path
+extern std::string realpath(const std::string& path);
 
 /// rm -rf
 extern bool rm_rf(const std::string& path);
@@ -43,8 +48,16 @@ extern bool rm_rf(const std::string& path);
 /// mkdir -p
 extern bool mkdir_p(const std::string& path);
 
-/// Remove '..' subdirectories from path to prevent sandbox escape
-extern std::string secure_path(const std::string& path);
+/// Exit status of resolve_under_root()
+enum class resolve_status
+{
+    ok,           // Exists and is strictly inside (or equal to) canon_root
+    not_found,    // Contained under canon_root, but target does not exist (404)
+    outside_root, // Escapes root or resolves outside canon_root (403)
+    invalid       // Bad input / NUL / backslash / root resolution failure (400/500)
+};
+/// Sandboxing. Invalidates paths outsize of root
+extern std::string resolve_under_root(const std::string& path, const std::string& root, resolve_status* status = nullptr);
 
 /// Get parent directory name of entry at given path
 extern std::string path_dirname(const std::string& path);
