@@ -37,8 +37,10 @@ while [[ $# -gt 0 ]]; do
       echo ""
       echo "Available options:"
       echo "-d  : Build as Debug"
-      echo "-i  : Install right away"
-      echo "-l  : Just Load the functions without executing them"
+      echo "-i  : Install"
+      echo "-l  : Load the functions only"
+      echo "      Meant to be used like this: \`source $0 -l\`."
+      echo "      It will bring DEB_... functions into the current shell for you to execute manually."
       exit 1
       ;;
     *)
@@ -52,14 +54,14 @@ set -- "${__POSITIONAL_ARGS__[@]}" # restore positional parameters
 
 
 
-DEB_update_upgrade() {
+function DEB_update_upgrade() {
   echo "-> DEB_update_upgrade()"
 
   sudo apt-get update || exit 11;
   sudo apt-get upgrade || exit 11;
 }
 
-DEB_install_deps() {
+function DEB_install_deps() {
   echo "-> DEB_install_deps($pkgname)"
 
   # shellcheck disable=SC2048
@@ -71,7 +73,7 @@ DEB_install_deps() {
   done
 }
 
-DEB_init_dirs() {
+function DEB_init_dirs() {
   echo "-> DEB_init_dirs($pkgname) in $(pwd)"
 
   rm -rfv "$srcdir" && echo "Removed old source directory" || exit 1;
@@ -82,7 +84,7 @@ DEB_init_dirs() {
   cd "$srcdir" || exit 1;
 }
 
-DEB_copy_files() {
+function DEB_copy_files() {
   _srcprefix="../.."
   echo "-> DEB_copy_files($pkgname:$_srcprefix->$srcdir) in $(pwd)"
 
@@ -111,7 +113,7 @@ DEB_copy_files() {
   done
 }
 
-DEB_prepare() {
+function DEB_prepare() {
   echo "-> DEB_prepare($pkgname) in $(pwd)"
 
   _cwd="$(pwd)"
@@ -129,7 +131,7 @@ DEB_prepare() {
   cd "$_cwd" || exit 3;
 }
 
-DEB_build() {
+function DEB_build() {
   echo "-> DEB_build($pkgname\[v$pkgver]) in $(pwd)"
 
   _package_version=" ($pkgver)"
@@ -142,14 +144,14 @@ DEB_build() {
   make -j 8 || exit 5;
 }
 
-DEB_package() {
+function DEB_package() {
   echo "-> DEB_package($pkgname) in $(pwd)"
 
   rm -rfv "${pkgdir:?}/usr/bin/$pkgname" || exit 6;
   install -Dm755 "$srcdir/$pkgname" "${pkgdir:?}/usr/bin/$pkgname" || exit 6;
 }
 
-DEB_create_control_file() {
+function DEB_create_control_file() {
   mkdir -p "$pkgdir/DEBIAN"
   cat <<EOF > "$pkgdir/DEBIAN/control"
 Package: $pkgname
@@ -163,7 +165,7 @@ Description: Lightweight web server with ftp support
 EOF
 }
 
-DEB_dpkg_build() {
+function DEB_dpkg_build() {
   echo "-> DEB_dpkg_build($pkgname) in $(pwd)"
 
   cd ..
@@ -181,6 +183,17 @@ if [ $JUSTLOAD -eq 0 ]; then
   DEB_package;
   DEB_create_control_file;
   DEB_dpkg_build;
+else
+  export -f DEB_update_upgrade;
+  export -f DEB_install_deps;
+  export -f DEB_init_dirs;
+  export -f DEB_copy_files;
+  export -f DEB_prepare;
+  export -f DEB_build;
+  export -f DEB_package;
+  export -f DEB_create_control_file;
+  export -f DEB_dpkg_build;
+  set +eu
 fi
 
 
