@@ -165,7 +165,7 @@ inline void handle_registered_paths(struct mg_connection* connection, struct mg_
         return root->data->fn(connection, msg); // Run the handler and quit after
     }
 
-    send_error_html(connection, COLORED_ERROR(404), "");
+    send_error_html(connection, COLORED_ERROR(404), "Not found.");
 }
 
 // Serve appropriate resources and perform actions upon client's request
@@ -544,52 +544,107 @@ void serve_dir(struct mg_connection* c, struct mg_http_message* hm, const struct
 inline void handle_dir_html(struct mg_connection* connection, struct mg_http_message* msg)
 {
     MG_DEBUG(("Serving /dir/ to %M...", mg_print_ip, &connection->rem));
-    char* path = nullptr;
     auto cwd = getcwd(); // Current Working Directory
-
-    std::string uri(_EXPAND(msg->uri));
-    strscanf(uri.c_str(), "/dir/%s", &path); // Extract path from uri
-
-    std::string spath(secure_path(path ? path : "")); // PATH string
-    delete[] path;
-
-    if (!spath.starts_with('/')) spath = "/" + spath; // Make always start with a '/'
-
-    std::string sdpath(spath);
-    sdpath.reserve(sdpath.size() + 1); // Set string buffer size
-    // Decode %XX encoded characters (makes it smaller, so won't overflow)
-    mg_url_decode(sdpath.c_str(), sdpath.size(), sdpath.data(), sdpath.size() + 1, 0);
-    sdpath = sdpath.data(); // trim off data after '\0' left from overwriting itself
-
-    struct stat st{ };
-    if (::stat((cwd + sdpath).c_str(), &st) != 0) // Check if path exists
+    if (cwd.empty())
     {
-        send_error_html(connection, COLORED_ERROR(404), ""); // If no - error 404
+        send_error_html(connection, COLORED_ERROR(500), "Internal Server Error: Server root can not be resolved.");
         return;
     }
 
-    // options for function serve_dir()
+    std::string uri(_EXPAND(msg->uri));
+    const std::string prefix = "/dir/";
+    // Raw undecoded path with %XX
+    std::string raw_rel = uri.starts_with(prefix) ? uri.substr(prefix.size()) : "";
+
+    std::string decoded(raw_rel.size() + 1, '\0');
+    // Decode %XX encoded characters (makes it smaller, so won't overflow)
+    const int decoded_len = mg_url_decode(raw_rel.c_str(), raw_rel.size(), decoded.data(), decoded.size(), 0);
+
+    if (decoded_len < 0)
+    {
+        send_error_html(connection, COLORED_ERROR(400), "Bad path encoding.");
+        return;
+    }
+    decoded.resize(decoded_len);
+
+    // Reject embedded NUL bytes (e.g. %00)
+    if (decoded.find('\0') != std::string::npos)
+    {
+        send_error_html(connection, COLORED_ERROR(400), "Invalid path.");
+        return;
+    }
+
+    // Canonicalize and verify containment under cwd
+    auto status = resolve_status::invalid;
+    const std::string resolved = resolve_under_root(decoded, cwd, &status);
+    switch (status)
+    {
+        case resolve_status::ok: break;
+        case resolve_status::not_found:
+        {
+            send_error_html(connection, COLORED_ERROR(404), "The item does not exist.");
+            return;
+        }
+        case resolve_status::outside_root:
+        {
+            send_error_html(connection, COLORED_ERROR(403), "Access Denied.");
+            return;
+        }
+        case resolve_status::invalid:
+        default:
+        {
+            send_error_html(connection, COLORED_ERROR(400), "Invalid path.");
+            return;
+        }
+    }
+
+    struct stat st{ };
+    // Check if resolved path exists
+    if (::stat(resolved.c_str(), &st) != 0)
+    {
+        send_error_html(connection, COLORED_ERROR(404), "The item does not exist.");
+        return;
+    }
+
+
+    std::string sanitized;
+    sanitized.reserve(decoded.size());
+    for (unsigned char ch : decoded)
+    {
+        if (ch < 0x20 || ch == 0x7f)
+            continue; // drop CR, LF, NUL, and control chars
+        if (ch == '\\' || ch == '"')
+            sanitized.push_back('\\');
+        sanitized.push_back(ch);
+    }
+
+    // Remove trailing slashes
+    while (cwd.size() > 1 && cwd.back() == '/')
+        cwd.pop_back();
+
+    // Options for serve_dir()
     struct mg_http_serve_opts opts{.root_dir = cwd.c_str()};
     std::string extra_header;
 
-    // If file is too big - serve as an attachment
+    struct stat st{ };
+    // If the file is too big - serve as an attachment
     if (st.st_size > MAX_INLINE_FILE_SIZE)
     {
         extra_header = "Content-Disposition: attachment; filename=\"";
-        extra_header += path_basename(sdpath);
+        extra_header += path_basename(sanitized);
         extra_header += "\"\r\n";
 
         opts.extra_headers = extra_header.c_str();
     }
 
-    // Copy everything up to uri
+    // Regenerate http message for serve_dir()
     std::string msgstrcp(msg->message.buf, msg->uri.buf);
-    msgstrcp += spath;
+    msgstrcp += decoded.starts_with('/') ? decoded : "/" + decoded;
 
     // Create fabricated http message for serve_dir()
     struct mg_http_message msg2{ };
     msg2.message = mg_str_n(msgstrcp.data(), msgstrcp.size());
-    msg2.uri = mg_str_n(msg2.message.buf + (msg->uri.buf - msg->message.buf), spath.size());
+    msg2.uri = mg_str_n(msg2.message.buf + (msg->uri.buf - msg->message.buf), msgstrcp.size() - (msg->uri.buf - msg->message.buf));
     msg2.method = msg->method;
     msg2.query = msg->query;
     msg2.proto = msg->proto;
@@ -846,7 +901,7 @@ inline void handle_verify_html(struct mg_connection* connection, const struct mg
     std::string uri(_EXPAND(msg->uri));
     strscanf(uri.c_str(), "/verify/%s", &id_ptr);
 
-    std::string id_str(secure_path(id_ptr ? id_ptr : ""));
+    std::string id_str((id_ptr ? id_ptr : ""));
     delete[] id_ptr;
 
     id_t id = 0;
