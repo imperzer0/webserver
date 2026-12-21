@@ -1,4 +1,4 @@
-// Copyright (c) 2022 Perets Dmytro
+// Copyright (c) 2022-2026 Perets Dmytro
 // Author: Perets Dmytro <dmytroperets@gmail.com>
 
 #ifndef WEBSERVER_SERVER_H

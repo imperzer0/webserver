@@ -1,3 +1,6 @@
+// Copyright (c) 2022-2026 Perets Dmytro
+// Author: Perets Dmytro <dmytroperets@gmail.com>
+
 /// Project-wide constants. Make changes with caution!
 
 #ifndef WEBSERVER_CONSTANTS_H

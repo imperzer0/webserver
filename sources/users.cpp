@@ -1,3 +1,6 @@
+// Copyright (c) 2022-2026 Perets Dmytro
+// Author: Perets Dmytro <dmytroperets@gmail.com>
+
 /// Most methods related to user account management
 
 #include "users.h"
