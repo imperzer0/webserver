@@ -6,7 +6,7 @@
 #ifndef USERS_H
 #define USERS_H
 
-#include "settings.h"
+#include "customizations.h"
 #include <map>
 #include <fineftp/server.h>
 

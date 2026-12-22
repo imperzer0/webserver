@@ -4,7 +4,7 @@
 /// This file has functions that define the server
 
 #include "constants.h"
-#include "settings.h"
+#include "customizations.h"
 #include "server.h"
 #include "../mongoose/mongoose.c"
 #include "../strscan/strscan.c"
