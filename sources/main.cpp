@@ -14,6 +14,7 @@ static constexpr struct option long_args[] = {
     { "https-address",  required_argument, nullptr, 11 },
     { "ftp_address",    required_argument, nullptr, 12 },
     { "ftp-address",    required_argument, nullptr, 12 },
+    { "configs",        required_argument, nullptr, 'c' },
     { "tls",            required_argument, nullptr, 't' },
     { "loglevel",       required_argument, nullptr, 'l' },
     { "email",          required_argument, nullptr, 'm' },
@@ -32,29 +33,30 @@ static void help()
     ::printf("Usage: " APPNAME " [OPTIONS]...\n");
     ::printf("Runs http(s) server.\n");
     ::printf("Options:\n");
-    ::printf("   --http-address    |    <ip address>  Listening on address for http connections. Default: %s\n", http_address.c_str());
-    ::printf("   --https-address   |    <ip address>  Listening on address for https connections. Default: %s\n", https_address.c_str());
-    ::printf("   --ftp-address     |    <ip address>  Listening on address for https connections. Default: %s\n", ftp_address.c_str());
-    ::printf("*  --tls             | t  <path>        Path to ssl keypair directory. If not specified - no tls.\n");
-    ::printf("   --loglevel        | l  <level>       Set log level (from 0 to 4). Default: %ld\n", log_level);
-    ::printf("   --email           | m  <email>       Send a verification link to a newly registered user from this email.\n");
-    ::printf("   --email-password  | M  <password>    Password for your email account (auth token).\n");
-    ::printf("   --smtp-server     | s  <ip address>  SMTP server api address.\n");
-    ::printf("   --hexdump         | H                Enable hex dump.\n");
-    ::printf("   --version         | v                Show version information.\n");
-    ::printf("   --help            | h                Show this help message.\n\n");
-    ::printf("* Required with '--https_address'.\n\n");
-    ::printf("In order to generate ssl certificates in current folder run following bash commands:\n\n");
-    ::printf("CASUBJ=\"/C=UA/ST=Ukraine/L=Zakarpattia/O=imperzer0/CN=CAwebserver\";\n");
-    ::printf("CRTSUBJ=\"/C=UA/ST=Ukraine/L=Zakarpattia/O=imperzer0/CN=CRTwebserver\";\n");
-    ::printf("##  This is just an example. You can and should change the values above\n");
-    ::printf("# Generate CA (Certificate Authority)\n");
-    ::printf("openssl genrsa -out ca.key 2048;\n");
-    ::printf("openssl req -new -x509 -days 365 -key ca.key -out ca.pem -subj $CASUBJ;\n");
-    ::printf("# Generate server certificate\n");
-    ::printf("openssl genrsa -out key.pem 2048;\n");
-    ::printf("openssl req -new -key key.pem -out csr.pem -subj $CRTSUBJ;\n");
-    ::printf("openssl x509 -req -days 365 -in csr.pem -CA ca.pem -CAkey ca.key -set_serial 01 -out cert.pem;\n");
+    ::printf("   --http-address  <ip address>  Address for http connections. Default: %s\n", http_address.c_str());
+    ::printf("   --https-address <ip address>  Address for https connections. Default: %s\n", https_address.c_str());
+    ::printf("   --ftp-address   <ip address>  Address for ftp connections. Default: %s\n", ftp_address.c_str());
+    ::printf("   --configs         | -c  <directory>   Directory with server configuration files. Default: %s\n", config_dir.c_str());
+    ::printf("*  --tls             | -t  <path>        Path to ssl keypair directory. If not specified - no tls.\n");
+    ::printf("   --loglevel        | -l  <level>       Set log level (from 0 to 4). Default: %ld\n", log_level);
+    ::printf("   --email           | -m  <email>       Send a verification link to a newly registered user from this email.\n");
+    ::printf("   --email-password  | -M  <password>    Password for your email account (auth token).\n");
+    ::printf("   --smtp-server     | -s  <ip address>  SMTP server api address.\n");
+    ::printf("   --hexdump         | -H                Enable hex dump.\n");
+    ::printf("   --version         | -v                Show version information.\n");
+    ::printf("   --help            | -h                Show this help message.\n\n");
+    ::puts(" * Required with '--https_address'.\n\n");
+    ::puts(" In order to generate ssl certificates in current folder run following bash commands:\n\n");
+    ::puts(" CASUBJ=\"/C=UA/ST=Ukraine/L=Zakarpattia/O=imperzer0/CN=CAwebserver\";\n");
+    ::puts(" CRTSUBJ=\"/C=UA/ST=Ukraine/L=Zakarpattia/O=imperzer0/CN=CRTwebserver\";\n");
+    ::puts(" ##  This is just an example. You can and should change the values above\n");
+    ::puts(" # Generate CA (Certificate Authority)\n");
+    ::puts(" openssl genrsa -out ca.key 2048;\n");
+    ::puts(" openssl req -new -x509 -days 365 -key ca.key -out ca.pem -subj $CASUBJ;\n");
+    ::puts(" # Generate server certificate\n");
+    ::puts(" openssl genrsa -out key.pem 2048;\n");
+    ::puts(" openssl req -new -key key.pem -out csr.pem -subj $CRTSUBJ;\n");
+    ::puts(" openssl x509 -req -days 365 -in csr.pem -CA ca.pem -CAkey ca.key -set_serial 01 -out cert.pem;\n");
 
     ::exit(34);
 }
@@ -66,29 +68,63 @@ int main(int argc, char** argv)
     {
         switch (option)
         {
-            case 10: http_address = optarg;
+            case 10:
+            {
+                http_address = optarg;
                 break;
-            case 11: https_address = optarg;
+            }
+            case 11:
+            {
+                https_address = optarg;
                 break;
-            case 12: ftp_address = optarg;
+            }
+            case 12:
+            {
+                ftp_address = optarg;
                 break;
-            case 't': tls_path = optarg;
+            }
+            case 'c':
+            {
+                config_dir = optarg;
                 break;
-            case 'l': log_level = ::strtol(optarg, nullptr, 10);
+            }
+            case 't':
+            {
+                tls_path = optarg;
                 break;
-            case 'm': server_verification_email = optarg;
+            }
+            case 'l':
+            {
+                log_level = ::strtol(optarg, nullptr, 10);
                 break;
-            case 'M': server_verification_email_password = optarg;
+            }
+            case 'm':
+            {
+                server_verification_email = optarg;
                 break;
-            case 's': server_verification_smtp_server = optarg;
+            }
+            case 'M':
+            {
+                server_verification_email_password = optarg;
                 break;
-            case 'H': hexdump = 1;
+            }
+            case 's':
+            {
+                server_verification_smtp_server = optarg;
                 break;
-            case 'v': ::printf(APPNAME "version: " VERSION "\n");
+            }
+            case 'H':
+            {
+                hexdump = 1;
+                break;
+            }
+            case 'v':
+            {
+                ::printf(APPNAME "version: " VERSION "\n");
                 help();
                 break;
-            case 'h': help();
-                break;
+            }
+            case 'h':
             default: help();
         }
     }

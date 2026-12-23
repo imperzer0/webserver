@@ -22,6 +22,7 @@ extern std::string http_address;
 extern std::string https_address;
 extern std::string ftp_address;
 extern std::string tls_path;
+extern std::string config_dir;
 extern std::string server_verification_email;
 extern std::string server_verification_email_password;
 extern std::string server_verification_smtp_server;

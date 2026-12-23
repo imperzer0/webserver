@@ -27,6 +27,7 @@
 std::string http_address = DEFAULT_HTTP_SERVER_ADDRESS;
 std::string https_address = DEFAULT_HTTPS_SERVER_ADDRESS;
 std::string ftp_address = DEFAULT_FTP_SERVER_ADDRESS;
+std::string config_dir = DEFAULT_CONFIG_DIR;
 std::string tls_path;
 std::string server_verification_email;
 std::string server_verification_email_password;
@@ -243,7 +244,7 @@ void client_handler(struct mg_connection* connection, int ev, void* ev_data)
 }
 
 
-inline void init_config_dir() { mkdir_p(CONFIG_DIR); }
+inline void init_config_dir() { mkdir_p(config_dir); }
 
 /// Initialize server
 void server_init()
@@ -417,9 +418,9 @@ inline void handle_index_html(struct mg_connection* connection, struct mg_http_m
 
     std::string list_html;
 #ifdef ENABLE_FILESYSTEM_ACCESS // if filesystem is enabled
-    list_html += "<li><a href=\"/dir/\">Observe directory structure</a></li>\n"; // Add '/dir/' link
+    list_html += "<li><a href=\"/dir/\">Browse Files</a></li>\n"; // Add '/dir/' link
 #endif
-    list_html += "<li><a href=\"/register-form\">Create a new account</a></li>\n"; // Add register link
+    list_html += "<li><a href=\"/register-form\">Create Account</a></li>\n"; // Add register link
     // List other path handlers defined in settings.cpp
     for (auto* i = handlers_start; i != nullptr && i->data != nullptr; i = i->next)
     {
