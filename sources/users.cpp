@@ -19,9 +19,9 @@
 
 
 // Users: login, email, password
-static inline __user_map_t registered_users{ };
+static __user_map_t registered_users{ };
 // Users who just created their account and need to verify their email address
-static inline __pending_user_map_t registered_users_pending{ };
+static __pending_user_map_t registered_users_pending{ };
 
 
 const __user_map_t* get_registered_users()

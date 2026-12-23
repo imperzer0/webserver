@@ -8,6 +8,7 @@
 #include "customizations.h"
 #include "../resources.hpp"
 #include "tools.h"
+#include "users.h"
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
 #include "../ftp/ftp_user.h"
@@ -78,11 +79,19 @@ static dashboard_data statistics = {.total_users = 0, .total_files = 0, .online_
 
 unsigned long count_all_files(std::string path)
 {
+    static unsigned long last_result = 0;
+    static uint64_t last_scan = 0;
+    if (mg_now() - last_scan <= 5'000) // Every 5 seconds
+        return last_result;
+
     unsigned long count = 0;
     for (std::filesystem::recursive_directory_iterator it(path);
          it != std::filesystem::recursive_directory_iterator{ }; ++it)
         if (it->is_regular_file())
             ++count;
+
+    last_result = count;
+    last_scan = mg_now();
     return count;
 }
 
@@ -90,14 +99,14 @@ void file_stats_dashboard()
 {
 #ifdef ENABLE_FILESYSTEM_ACCESS
 
-    statistics.total_files = count_all_files(getcwd());
-    statistics.total_users = 0;
-
     // Here is an example of a dashboard
     register_path_handler(
         "/dashboard", "View Dashboard",
         [](struct mg_connection* connection, struct mg_http_message* msg)
         {
+            statistics.total_files = count_all_files(getcwd());
+            statistics.total_users = get_registered_users()->size();
+
             mg_http_reply(
                 connection, 200, "", RESOURCE(dashboard_html),
                 statistics.online_users.size(), statistics.total_users, statistics.total_files
@@ -110,8 +119,10 @@ void file_stats_dashboard()
             const std::string& username, std::shared_ptr<::fineftp::FtpUser> ftp_user
         )
         {
-            if (ftp_command == "CWD")
+            if (ftp_command == "USER")
                 statistics.online_users.insert(username);
+            else if (ftp_command == "QUIT")
+                statistics.online_users.erase(username);
         });
 #endif
 }
