@@ -2,13 +2,14 @@
 # Author: Perets Dmytro <dmytroperets@gmail.com>
 
 ### BUILD Container ###
-FROM archlinux AS build
+FROM debian AS build
 
-# Install core dependencies
-RUN pacman -Sy base-devel --noconfirm --needed
+RUN apt update
+RUN apt upgrade -y
+RUN apt install -y sudo
 
 # Create a non-root user and give him root access
-RUN useradd -mg users -G wheel -s /bin/bash webserver
+RUN useradd -mG sudo -s /bin/bash webserver
 RUN echo 'webserver ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers
 
 # Create a build directory
@@ -16,38 +17,42 @@ RUN mkdir -p /webserver/
 # Copy everything
 COPY . /webserver/
 # Give webserver user permissions
-RUN chown webserver:users -R /webserver/
+RUN chown webserver:webserver -R /webserver/
 
 # List what we got copied
 WORKDIR /webserver/
 RUN ls -alshp *
 
-# Disable generating debug symbols with makepkg
-RUN [ "sed", "-i", "/^OPTIONS=/ s/debug/!debug/", "/etc/makepkg.conf" ]
-
 # Build archlinux package
-WORKDIR /webserver/archpackage/
+WORKDIR /webserver/debian/
 USER webserver
-RUN makepkg -sif --noconfirm
+RUN bash make.sh
 
 
 ### APP Container ###
-FROM archlinux AS app
+FROM debian AS app
 
-# Install core dependencies
-RUN pacman -Sy gcc --noconfirm --needed
+RUN apt update
+RUN apt upgrade -y
+RUN apt install -y sudo
 
 RUN mkdir -p /pack/
-# Copy our packages from build environment
-COPY --from=build /webserver/archpackage/*.pkg.tar.zst /pack/
+COPY --from=build /webserver/debian/src/ftp/debian/*.deb /pack/
 WORKDIR /pack/
 RUN ls -alshp
 
-# Install them all
-RUN pacman -U *.pkg.tar.zst --noconfirm
+RUN dpkg -i *.deb || echo "Missing dependencies."
+RUN apt install --fix-broken -y
+
+COPY --from=build /webserver/debian/*.deb /pack/
+WORKDIR /pack/
+RUN ls -alshp
+
+RUN dpkg -i *.deb || echo "Missing dependencies."
+RUN apt install --fix-broken -y
 
 # Non-root user
-RUN [ "useradd", "-mG", "users", "-s", "/bin/bash", "webserver" ]
+RUN [ "useradd", "-md", "/srv/webserver-home/","-s", "/bin/bash", "webserver" ]
 
 # Init Server root
 RUN [ "mkdir", "-p", "/srv/webserver/" ]
