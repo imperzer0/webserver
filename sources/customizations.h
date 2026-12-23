@@ -1,4 +1,4 @@
-// Copyright (c) 2022 Perets Dmytro
+// Copyright (c) 2022-2026 Perets Dmytro
 // Author: Perets Dmytro <dmytroperets@gmail.com>
 
 /// Configurations and settings that generally don't break the project.
@@ -18,16 +18,16 @@
 #define MG_HTTP_DIRLIST_TIME_FMT
 
 
-#define COLOR_400 "rgba(147, 0, 0, 0.90)"
-#define COLOR_401 "rgba(147, 51, 0, 0.90)"
-#define COLOR_403 "rgba(147, 83, 0, 0.90)"
-#define COLOR_404 "rgba(147, 122, 0, 0.90)"
-#define COLOR_405 "rgba(147, 147, 0, 0.90)"
-#define COLOR_406 "rgba(0, 147, 125, 0.90)"
-#define COLOR_409 "rgba(47, 0, 147, 0.90)"
-#define COLOR_500 "rgba(147, 0, 56, 0.90)"
-#define COLOR_501 "rgba(147, 0, 100, 0.90)"
-#define COLOR_503 "rgba(147, 0, 142, 0.90)"
+#define COLOR_400 "rgb(255 123 50 / 0.9)"
+#define COLOR_401 "rgb(255 158 79 / 0.9)"
+#define COLOR_403 "rgb(255 189 63 / 0.9)"
+#define COLOR_404 "rgb(255 224 98 / 0.9)"
+#define COLOR_405 "rgb(244 244 8 / 0.9)"
+#define COLOR_406 "rgb(255 181 130 / 0.9)"
+#define COLOR_409 "rgb(255 138 95 / 0.9)"
+#define COLOR_500 "rgb(255 0 0 / 0.9)"
+#define COLOR_501 "rgb(255 0 157 / 0.9)"
+#define COLOR_503 "rgb(255 0 242 / 0.9)"
 
 /// 400 Bad Request <br>
 /// 401 Unauthorized <br>

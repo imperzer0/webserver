@@ -1,3 +1,6 @@
+// Copyright (c) 2022-2026 Perets Dmytro
+// Author: Perets Dmytro <dmytroperets@gmail.com>
+
 /// Project-wide constants. Make changes with caution!
 
 #ifndef WEBSERVER_CONSTANTS_H
@@ -19,19 +22,23 @@
 # endif
 
 # ifndef DEFAULT_HTTP_SERVER_ADDRESS
-#  define DEFAULT_HTTP_SERVER_ADDRESS "http://0.0.0.0:80" // Accept all on port 80
+#  define DEFAULT_HTTP_SERVER_ADDRESS "127.0.0.1:80" // Localhost port 80
 # endif
 
 # ifndef DEFAULT_HTTPS_SERVER_ADDRESS
-#  define DEFAULT_HTTPS_SERVER_ADDRESS "https://0.0.0.0:443" // Accept all on port 443
+#  define DEFAULT_HTTPS_SERVER_ADDRESS "127.0.0.1:443" // Localhost port 443
+# endif
+
+# ifndef DEFAULT_FTP_SERVER_ADDRESS
+#  define DEFAULT_FTP_SERVER_ADDRESS "127.0.0.1:21" // Localhost port 21
 # endif
 
 # ifndef MAX_INLINE_FILE_SIZE
 #  define MAX_INLINE_FILE_SIZE 16777216 // 16 MB
 # endif
 
-# ifndef CONFIG_DIR
-#  define CONFIG_DIR "/etc/webserver/" // 16 MB
+# ifndef DEFAULT_CONFIG_DIR
+#  define DEFAULT_CONFIG_DIR "/etc/webserver/"
 # endif
 
 #endif //WEBSERVER_CONSTANTS_H

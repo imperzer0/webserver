@@ -1,17 +1,16 @@
-diff --git a/ftp_session.copy.cpp b/ftp_session.cpp
-index 16d50d1..799f249 100755
---- a/ftp_session.copy.cpp
+--- a/ftp_session.cpp
 +++ b/ftp_session.cpp
-@@ -24,6 +24,8 @@
+@@ -22,6 +22,9 @@
  
  #include <file_man.h>
  
++#include <random>
 +#include "ftp_event_handler.cpp"
 +
  #include "filesystem.h"
  #include "ftp_message.h"
  #include "user_database.h"
-@@ -120,6 +122,7 @@ namespace fineftp
+@@ -116,6 +119,7 @@
  
    void FtpSession::sendRawFtpMessage(const std::string& raw_message)
    {
@@ -19,7 +18,7 @@ index 16d50d1..799f249 100755
      asio::post(command_strand_, [me = shared_from_this(), raw_message]()
                           {
                             const bool write_in_progress = !me->command_output_queue_.empty();
-@@ -213,6 +216,7 @@ namespace fineftp
+@@ -209,6 +213,7 @@
  #ifndef NDEBUG
                            me->output_ << "FTP << " << packet_string << std::endl;
  #endif
@@ -27,16 +26,16 @@ index 16d50d1..799f249 100755
  
                            me->handleFtpCommand(packet_string);
                          }));
-@@ -291,6 +295,8 @@ namespace fineftp
+@@ -285,6 +290,8 @@
+     {
        sendFtpMessage(FtpReplyCode::SYNTAX_ERROR_UNRECOGNIZED_COMMAND, "Unrecognized command");
      }
- 
-+    ftp_injected<on_process_fn>::$()(ftp_command, parameters, ftp_working_directory_, logged_in_user_);
++    ftp_injected<on_process_fn>::$()(ftp_command, parameters, ftp_working_directory_, username_for_login_, logged_in_user_);
 +
+ 
      // Wait for next command
      if (!shutdown_requested_)
-     {
-@@ -430,7 +436,14 @@ namespace fineftp
+@@ -425,7 +432,14 @@
        }
      }
  

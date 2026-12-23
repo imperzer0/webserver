@@ -13,34 +13,52 @@
 }
 
 .navbar {
-    background-color: #333;
+    background: #222222;
     overflow: hidden;
     position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    width: 100%;
+    top: 0.5rem;
+    left: 0.5rem;
+    right: 0.5rem;
     font-size: 1rem;
-    border-radius: 10px 10px 0 0;
+    border-radius: 5px;
 }
 
-.navbar a {
+.navbar-placeholder {
+    background: none;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    height: 4rem;
+}
+
+.navbar a, .navbar a:visited {
     float: left;
     display: block;
-    color: #f2f2f2;
+    color: #e1e1e1;
     text-align: center;
     padding: 14px 16px;
     text-decoration: none;
     font-size: 17px;
-    border-radius: 10px;
+    border-radius: 5px;
 }
 
 .navbar a:hover {
-    background: #f1f1f1;
-    color: black;
+    color: #000000;
+    background: #c6c6c6;
 }
 
 .navbar a:active {
-    background: #04aa6d;
-    color: black;
+    background: #93d30e;
+}
+
+a {
+    color: #0091c7;
+}
+
+a:visited {
+    color: #00ccdf;
+}
+
+a:hover {
+    color: #35c3ff;
 }

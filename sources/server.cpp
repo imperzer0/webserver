@@ -1,10 +1,10 @@
-// Copyright (c) 2022 Perets Dmytro
+// Copyright (c) 2022-2026 Perets Dmytro
 // Author: Perets Dmytro <dmytroperets@gmail.com>
 
 /// This file has functions that define the server
 
 #include "constants.h"
-#include "settings.h"
+#include "customizations.h"
 #include "server.h"
 #include "../mongoose/mongoose.c"
 #include "../strscan/strscan.c"
@@ -24,18 +24,22 @@
 
 
 //// Default Values for CLI Parameters ////
-const char* http_address = DEFAULT_HTTP_SERVER_ADDRESS;
-const char* https_address = DEFAULT_HTTPS_SERVER_ADDRESS;
-const char* tls_path = nullptr;
-const char* server_verification_email = nullptr;
-const char* server_verification_email_password = nullptr;
-const char* server_verification_smtp_server = "smtps://smtp.gmail.com:465";
-int log_level = 2, hexdump = 0;
+std::string http_address = DEFAULT_HTTP_SERVER_ADDRESS;
+std::string https_address = DEFAULT_HTTPS_SERVER_ADDRESS;
+std::string ftp_address = DEFAULT_FTP_SERVER_ADDRESS;
+std::string config_dir = DEFAULT_CONFIG_DIR;
+std::string tls_path;
+std::string server_verification_email;
+std::string server_verification_email_password;
+std::string server_verification_smtp_server = "smtps://smtp.gmail.com:465";
+long log_level = 2, hexdump = 0;
 //// ////
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
 pthread_mutex_t ftp_callback_mutex = PTHREAD_MUTEX_INITIALIZER;
 #endif
+
+CURL* curl = nullptr;
 
 // Server Connection Manager
 static struct mg_mgr manager{ };
@@ -44,7 +48,7 @@ static struct mg_connection *http_server_connection = nullptr, *https_server_con
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
 // FTP Server Instance
-static fineftp::FtpServer ftp_server;
+fineftp::FtpServer* ftp_server = nullptr;
 #endif
 
 // Handle interrupts, like Ctrl-C
@@ -54,7 +58,11 @@ static int s_signo = 0;
 static void signal_handle_print_details(int signo)
 {
     MG_ERROR(("[SIGNAL_HANDLER] Handling SIG%s(%d) \"%s\"...", sigabbrev_np(signo), signo, sigdescr_np(signo)));
-    signal(signo, SIG_DFL); // Continue as default
+    // Now revert back to the default action
+    signal(signo, SIG_DFL);
+    // Save last signal
+    // It is used in the main server loop.
+    // Once the signal stops being 0 (OK) the loop exists and the sever shuts down.
     s_signo = signo;
 }
 
@@ -70,46 +78,46 @@ static registered_path_handlers* handlers_start = nullptr;
 static registered_path_handlers* handlers_head = nullptr;
 
 
-/// Create /etc/webserver directory if does not exist
+/// Create /etc/webserver directory, if it does not exist
 inline void init_config_dir();
 
 
-/// Send icon resource string as regular file over http
+/// Send baked in resources as regular files
 inline void http_send_resource(
         struct mg_connection* connection, struct mg_http_message* msg, const char* rcdata, size_t rcsize,
         const char* mime_type
     );
 
-/// Send error page over http
+/// Send an error page
 inline void send_error_html(struct mg_connection* connection, int code, const char* color, const char* msg);
 
 
-/// Handle index page access
+/// Process index page requests
 inline void handle_index_html(struct mg_connection* connection, struct mg_http_message* msg);
 
-/// Handle favicon access
+/// Process favicon requests
 inline void handle_favicon_ico(struct mg_connection* connection, struct mg_http_message* msg);
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
 
-/// Handle filesystem access (mongoose default serve directory)
+/// Process directory contents requests
 inline void handle_dir_html(struct mg_connection* connection, struct mg_http_message* msg);
 
 #endif
 
-/// Handle user registration form GET access
+/// Process user registration form GET requests
 inline void handle_register_form_html(struct mg_connection* connection, struct mg_http_message* msg);
 
-/// Handle user registration POST request
+/// Process user registration POST requests
 inline void handle_register_html(struct mg_connection* connection, struct mg_http_message* msg);
 
-/// Handle user email verification request
+/// Process user email verification requests
 inline void handle_verify_html(struct mg_connection* connection, const struct mg_http_message* msg);
 
-/// Handle other resources request
+/// Process requests of other resources
 inline void handle_resources_html(struct mg_connection* connection, struct mg_http_message* msg);
 
-/// Add path handler to global linked list
+/// Adds a path handler to registered_path_handlers linked list
 void register_path_handler(const std::string& path, const std::string& description, path_handler_function fn)
 {
     MG_DEBUG(("Registering '%s' => '%s' path...", description.c_str(), path.c_str()));
@@ -142,7 +150,7 @@ void register_path_handler(const std::string& path, const std::string& descripti
     }
 }
 
-/// Iterate through registered handlers_start and try handle them
+/// Iterate through registered_path_handlers and execute them on match
 inline void handle_registered_paths(struct mg_connection* connection, struct mg_http_message* msg)
 {
     MG_DEBUG(("Handling non-builtin registered paths..."));
@@ -161,31 +169,39 @@ inline void handle_registered_paths(struct mg_connection* connection, struct mg_
         return root->data->fn(connection, msg); // Run the handler and quit after
     }
 
-    send_error_html(connection, COLORED_ERROR(404), "");
+    send_error_html(connection, COLORED_ERROR(404), "Not found.");
 }
 
 // Serve appropriate resources and perform actions upon client's request
 inline void handle_http_message(struct mg_connection* connection, struct mg_http_message* msg)
 {
-    // Serve index.html resource on '/', '/index.html'
     if (mg_match(msg->uri, _MATCH_CSTR("/")) ||
+        // Serve index.html resource on '/' or '/index.html'
         mg_match(msg->uri, _MATCH_CSTR("/index.html")))
         handle_index_html(connection, msg);
-    else if (mg_match(msg->uri, _MATCH_CSTR("/favicon.ico"))) // Serve favicon.ico resource on '/favicon.ico'
+    else if (mg_match(msg->uri, _MATCH_CSTR("/favicon.ico")))
+        // Serve favicon.ico resource on '/favicon.ico'
         handle_favicon_ico(connection, msg);
 #ifdef ENABLE_FILESYSTEM_ACCESS // If FS access is enabled...
-    else if (mg_match(msg->uri, _MATCH_CSTR("/dir/#"))) // Let the user browse directories on '/dir/...'
+    else if (mg_match(msg->uri, _MATCH_CSTR("/dir/#")))
+        // Let the user browse directories on '/dir/...'
         handle_dir_html(connection, msg);
 #endif
-    else if (mg_match(msg->uri, _MATCH_CSTR("/register-form"))) // Serve register.html on '/register-form'
+    else if (mg_match(msg->uri, _MATCH_CSTR("/register-form")))
+        // Serve register.html on '/register-form'
         handle_register_form_html(connection, msg);
-    else if (mg_match(msg->uri, _MATCH_CSTR("/register"))) // Receive data from registration form
+    else if (mg_match(msg->uri, _MATCH_CSTR("/register")))
+        // Receive data from registration form
         handle_register_html(connection, msg);
-    else if (mg_match(msg->uri, _MATCH_CSTR("/verify/*"))) // Verify email address and serve verify.html
+    else if (mg_match(msg->uri, _MATCH_CSTR("/verify/*")))
+        // Verify email address and serve verify.html
         handle_verify_html(connection, msg);
-    else if (mg_match(msg->uri, _MATCH_CSTR("/resources/#"))) // Serve built-in resource files
+    else if (mg_match(msg->uri, _MATCH_CSTR("/resources/#")))
+        // Serve built-in resource files
         handle_resources_html(connection, msg);
-    else handle_registered_paths(connection, msg); // Handle other paths registered in [config.cpp]
+    else
+        // If no match - handle other paths registered in [settings.cpp]
+        handle_registered_paths(connection, msg);
 }
 
 
@@ -194,8 +210,10 @@ void client_handler(struct mg_connection* connection, int ev, void* ev_data)
 {
     if (connection->fn_data != nullptr && ev == MG_EV_ACCEPT) // When user starts a session
     {
-        std::string stls_path(tls_path);                 // TLS Certificate and Key folder
-        if (!stls_path.ends_with('/')) stls_path += '/'; // always '/' at the end
+        // TLS Certificate and Key folder
+        std::string stls_path(tls_path);
+        // Force '/' at the end of the path
+        if (!stls_path.ends_with('/')) stls_path += '/';
 
         std::string cert_path(stls_path); // Public Certificate
         cert_path += "cert.pem";
@@ -226,59 +244,65 @@ void client_handler(struct mg_connection* connection, int ev, void* ev_data)
 }
 
 
-inline void init_config_dir() { mkdir_p(CONFIG_DIR); }
+inline void init_config_dir() { mkdir_p(config_dir); }
 
 /// Initialize server
-void server_initialize()
+void server_init()
 {
-    // Create config directory - if does not exist
+    // Create the config directory - if it does not exist
     init_config_dir();
 
     // If the email has been defined, but the password is empty
-    if (server_verification_email != nullptr && server_verification_email_password == nullptr)
+    if (!server_verification_email.empty() && server_verification_email_password.empty())
     {
-        puts("[Server] An error occurred during server initialization: No password was given for verification email.");
+        puts("[] An error occurred during server initialization: No password was given for verification email.");
         exit(-3);
     }
 
     // If no email has been defined
-    if (server_verification_email == nullptr || *server_verification_email == 0) // <- terminating character
+    if (server_verification_email.empty())
     {
         // Print a warning
-        puts("[Server] ======= HEADS UP ======");
-        puts("[Server] Verification email was not configured. Entering unsafe mode!!!");
-        puts("[Server] !!! Heads up! Your server is vulnerable to spam attacks! !!!");
-        puts("[Server] Please, consider creating a google account and set it up as verification email.");
-        puts("[Server] ======= HEADS UP ======");
+        puts("[] ======= ATTENTION ======");
+        puts("[] Verification email was not configured. Entering unsafe mode!");
+        puts("[] Since the authenticity of user emails is not verified,");
+        puts("[] bad actors can create as many accounts as they want.");
+        puts("[] ");
+        puts("[] Your server is vulnerable to spam attacks!");
+        puts("[] Please, consider creating a separate google account and");
+        puts("[] setting it up as a verification email.");
+        puts("[] You can learn how to do it from README.md");
+        puts("[] ======= ========= ======");
 
-        // If still not nullptr - delete it
-        delete[] server_verification_email;
-        delete[] server_verification_email_password;
-        // And set to nullptr
-        server_verification_email = server_verification_email_password = nullptr;
+        server_verification_email = server_verification_email_password = { };
     }
 
-    // Initialize libcurl library
+    // Initializing curl...
     curl_global_init(CURL_GLOBAL_ALL);
 
-    // Handle SIGNALS properly
+
+    // Initialize curl handle
+    if (!((curl = curl_easy_init())))
+        MG_ERROR(("[] Unable to initialize curl."));
+
+    // Process critical SIGNALS
     signal(SIGINT, signal_handle_print_details);
     signal(SIGTERM, signal_handle_print_details);
     signal(SIGQUIT, signal_handle_print_details);
 
     mg_log_set(log_level); // Set log level for mongoose
-    mg_mgr_init(&manager); // Initialize mongoose
+    mg_mgr_init(&manager); // Initialize mongoose manager
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
     if (log_level >= MG_LL_INFO)
     {
-        // Print all ftp commands received in logs
+        // Print all ftp commands in debug logs
         ftp_injected<on_send_fn>::$().add([](const std::string& raw_message)
         {
             mutex_locker l(&ftp_callback_mutex); // Async
             MG_DEBUG((" [FTP] >> %.*s", raw_message.size(), raw_message.c_str()));
         });
-        // Print all ftp replies in logs
+        // Print all ftp replies in debug logs
         ftp_injected<on_receive_fn>::$().add([](const std::string& raw_message)
         {
             mutex_locker l(&ftp_callback_mutex); // Async
@@ -288,38 +312,41 @@ void server_initialize()
 #endif
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
-    register_additional_handlers(); // from config.cpp
+    register_additional_handlers(); // from settings.cpp
+
+    auto ftp_ap = split_address(ftp_address);
+    ftp_server = new fineftp::FtpServer(ftp_ap.first, ftp_ap.second);
 
     // Anonymous user can view everyone's files, but not edit
-    MG_DEBUG(("[FTP] Adding anonymous user to ftp server..."));
-    ftp_server.addUserAnonymous(getcwd(), fineftp::Permission::ReadOnly);
+    MG_DEBUG(("[] Adding anonymous user to ftp server..."));
+    ftp_server->addUserAnonymous(getcwd(), fineftp::Permission::ReadOnly);
 #endif
 
     load_users();
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
-    MG_DEBUG(("[FTP] Forwarding users to ftp server..."));
-    forward_users(ftp_server);
+    MG_DEBUG(("[] Forwarding users to ftp server..."));
+    forward_users(*ftp_server);
 #endif
 }
 
 /// Start listening on given http_address and run server loop
 void server_run()
 {
-    if (http_address)
+    if (!http_address.empty())
     {
-        if (!((http_server_connection = mg_http_listen(&manager, http_address, client_handler, nullptr))))
+        if (!((http_server_connection = mg_http_listen(&manager, ("http://" + http_address).c_str(), client_handler, nullptr))))
         {
-            MG_ERROR(("Could not start listening on '%s'. Use 'http://ADDR:PORT' or just ':PORT' as http(s) address parameter", http_address));
+            MG_ERROR(("Could not start listening on '%s'. Use 'ADDRESS:PORT' as the http address parameter", http_address.c_str()));
             exit(EXIT_FAILURE);
         }
     }
 
-    if (tls_path && https_address)
+    if (!tls_path.empty() && !https_address.empty())
     {
-        if (!((https_server_connection = mg_http_listen(&manager, https_address, client_handler, reinterpret_cast<void*>(1)))))
+        if (!((https_server_connection = mg_http_listen(&manager, ("https://" + https_address).c_str(), client_handler, reinterpret_cast<void*>(1)))))
         {
-            MG_ERROR(("Could not start listening on %s. Use 'https://ADDR:PORT' or just ':PORT' as https address parameter", https_address));
+            MG_ERROR(("Could not start listening on %s. Use 'ADDRESS:PORT' as the https address parameter", https_address.c_str()));
             https_server_connection = nullptr;
         }
     }
@@ -330,51 +357,56 @@ void server_run()
     // Override HexDumping for https server
     if (https_server_connection) https_server_connection->is_hexdumping = hexdump;
 
-    auto cwd = getcwd(); // Current Working Directory
+    const auto cwd = getcwd(); // Current Working Directory
 
+
+    MG_INFO(("[] Mongoose v" MG_VERSION));
 
     if (http_server_connection) // HTTP
     {
-        MG_INFO((""));
-        MG_INFO(("Mongoose v" MG_VERSION));
-        MG_INFO(("Server is listening on : [%s]", http_address));
-        MG_INFO(("Web root directory  : [file://%s/]", cwd.c_str()));
-        MG_INFO((""));
+        MG_INFO(("[]"));
+        MG_INFO(("[] Http Server is listening on : [%.*s].", _SPRINT(http_address)));
+        MG_INFO(("[] Web root directory          : [file://%.*s/].", _SPRINT(cwd)));
     }
 
     if (https_server_connection) // HTTPS
     {
-        MG_INFO((""));
-        MG_INFO(("Mongoose v" MG_VERSION));
-        MG_INFO(("Server is listening on : [%s]", https_address));
-        MG_INFO(("Web root directory  : [file://%s/]", cwd.c_str()));
-        MG_INFO(("Certificates directory  : [file://%s/]", tls_path));
-        MG_INFO((""));
+        MG_INFO(("[]"));
+        MG_INFO(("[] Https Server is listening on : [%.*s].", _SPRINT(https_address)));
+        MG_INFO(("[] Web root directory           : [file://%.*s/].", _SPRINT(cwd)));
+        MG_INFO(("[] Certificates directory       : [file://%.*s/].", _SPRINT(tls_path)));
     }
 
 #ifdef ENABLE_FILESYSTEM_ACCESS // FTP Server
-    if (ftp_server.start(4))
+    if (!ftp_server)
+        MG_ERROR(("[] Ftp Server is uninitialized."));
+
+    if (ftp_server && ftp_server->start(4))
     {
-        MG_INFO(("[FTP]"));
-        MG_INFO(("[FTP] Started ftp server on : [ftp://%s:%d]", ftp_server.getAddress().c_str(), ftp_server.getPort()));
-        MG_INFO(("[FTP] Web root directory    : [file://%s/]", cwd.c_str()));
-        MG_INFO(("[FTP]"));
+        MG_INFO(("[]"));
+        MG_INFO(("[] Started ftp server on : [%.*s:%ld].", _SPRINT(ftp_server->getAddress()), ftp_server->getPort()));
+        MG_INFO(("[] Web root directory    : [file://%.*s/].", _SPRINT(cwd)));
     }
     else
     {
-        MG_ERROR(("[FTP]"));
-        MG_ERROR(("[FTP] Could not start ftp server on : [ftp://%s:%d]", ftp_server.getAddress().c_str(), ftp_server.getPort()));
-        MG_ERROR(("[FTP]"));
+        MG_ERROR(("[]"));
+        MG_ERROR(("[] Could not start ftp server on : [%.*s].", _SPRINT(ftp_address)));
     }
 #endif
 
-    while (s_signo == 0) mg_mgr_poll(&manager, 1000);
+    // s_signo is the last SIGNAL
+    // Zero means that everything is OK
+    // But if the application receives. for example, a termination signal (SIGTERM) -
+    // the loop will stop and the server will shut down properly.
+    while (s_signo == 0) mg_mgr_poll(&manager, 1000); // timeout: 1s
 
+    if (curl) curl_easy_cleanup(curl);
+    curl_global_cleanup();
     mg_mgr_free(&manager);
 #ifdef ENABLE_FILESYSTEM_ACCESS
-    ftp_server.stop();
+    if (ftp_server) ftp_server->stop();
 #endif
-    MG_INFO(("Exiting due to signal [%d]...", s_signo));
+    MG_INFO(("[] Exiting due to signal [%d]...", s_signo));
 
     exit(s_signo);
 }
@@ -386,10 +418,10 @@ inline void handle_index_html(struct mg_connection* connection, struct mg_http_m
 
     std::string list_html;
 #ifdef ENABLE_FILESYSTEM_ACCESS // if filesystem is enabled
-    list_html += "<li><a href=\"/dir/\">Observe directory structure</a></li>\n"; // Add '/dir/' link
+    list_html += "<li><a href=\"/dir/\">Browse Files</a></li>\n"; // Add '/dir/' link
 #endif
-    list_html += "<li><a href=\"/register-form\">Create a new account</a></li>\n"; // Add register link
-    // List other path handlers defined in config.cpp
+    list_html += "<li><a href=\"/register-form\">Create Account</a></li>\n"; // Add register link
+    // List other path handlers defined in settings.cpp
     for (auto* i = handlers_start; i != nullptr && i->data != nullptr; i = i->next)
     {
         list_html += "<li><a href=\"" + i->data->path_regex + "\">" + i->data->description + "</a></li>\n";
@@ -439,7 +471,7 @@ static void list_dir(
         "return so * (t1 < 0 && t2 >= 0 ? -1 : t2 < 0 && t1 >= 0 ? 1 : "
         "n1 ? parseInt(n2) - parseInt(n1) : "
         "c1.textContent.trim().localeCompare(c2.textContent.trim())); });";
-    const char* sort_js_code2 =
+    const auto sort_js_code2 =
         "for (var i = 0; i < tr.length; i++) tb.appendChild(tr[i]); "
         "if (!d) window.location.hash = ('sc=' + sc + '&so=' + so); "
         "};"
@@ -452,10 +484,9 @@ static void list_dir(
         "srt(tb, sc, so, true);"
         "}"
         "</script>";
-    struct mg_fs* fs = opts->fs == nullptr ? &mg_fs_posix : opts->fs;
+    const struct mg_fs* fs = opts->fs == nullptr ? &mg_fs_posix : opts->fs;
     struct printdirentrydata d = {c, hm, opts, dir};
     char tmp[10], buf[MG_PATH_MAX];
-    size_t off, n;
     int len = mg_url_decode(_EXPAND(hm->uri), buf, sizeof(buf), 0);
     struct mg_str uri = len > 0 ? mg_str_n(buf, static_cast<size_t>(len)) : hm->uri;
 
@@ -467,7 +498,7 @@ static void list_dir(
         "Content-Length:         \r\n\r\n",
         opts->extra_headers == nullptr ? "" : opts->extra_headers
     );
-    off = c->send.len; // Start of body
+    const size_t off = c->send.len; // Start of body
     mg_printf(
         c,
         "<!DOCTYPE html><html><head><title>Index of %.*s</title>%s%s"
@@ -475,7 +506,7 @@ static void list_dir(
         "<style>body, html { margin: 0; padding: 0; }\n table { margin: 10px; }\n"
         "h1 { margin: 10px; }\n th,td {text-align: left; padding-right: 1em;"
         "font-size: 1rem; } </style></head>"
-        "<body> <div class=\"navbar\"> <a href=\"/\">Go back</a> </div>"
+        "<body> <div class=\"navbar\"> <a href=\"/\">Go back</a> </div> <div class=\"navbar-placeholder\"></div>"
         "<h1>Index of %.*s</h1> <table cellpadding=\"0\"> <thead>"
         "<tr> <th> <a href=\"#\" rel=\"0\">Name</a> </th>"
         "<th> <a href=\"#\" rel=\"1\">Modified</a> </th>"
@@ -494,7 +525,7 @@ static void list_dir(
     fs->ls(dir, printdirentry, &d);
     mg_printf(c, "</tbody><tfoot><tr><td colspan=\"3\"><hr></td></tr></tfoot> </table></body></html>\n");
     // The purpose of the copy-paste is to remove <address>Mongoose v....</address> up here ^
-    n = mg_snprintf(tmp, sizeof(tmp), "%lu", static_cast<unsigned long>(c->send.len - off));
+    size_t n = mg_snprintf(tmp, sizeof(tmp), "%lu", static_cast<unsigned long>(c->send.len - off));
     if (n > sizeof(tmp)) n = 0;
     memcpy(c->send.buf + off - 12, tmp, n); // Set content length
     c->is_resp = 0;                         // Mark response end
@@ -522,52 +553,99 @@ void serve_dir(struct mg_connection* c, struct mg_http_message* hm, const struct
 inline void handle_dir_html(struct mg_connection* connection, struct mg_http_message* msg)
 {
     MG_DEBUG(("Serving /dir/ to %M...", mg_print_ip, &connection->rem));
-    char* path = nullptr;
     auto cwd = getcwd(); // Current Working Directory
-
-    std::string uri(_EXPAND(msg->uri));
-    strscanf(uri.c_str(), "/dir/%s", &path); // Extract path from uri
-
-    std::string spath(secure_path(path ? path : "")); // PATH string
-    delete[] path;
-
-    if (!spath.starts_with('/')) spath = "/" + spath; // Make always start with a '/'
-
-    std::string sdpath(spath);
-    sdpath.reserve(sdpath.size() + 1); // Set string buffer size
-    // Decode %XX encoded characters (makes it smaller, so won't overflow)
-    mg_url_decode(sdpath.c_str(), sdpath.size(), sdpath.data(), sdpath.size() + 1, 0);
-    sdpath = sdpath.data(); // trim off data after '\0' left from overwriting itself
-
-    struct stat st{ };
-    if (::stat((cwd + sdpath).c_str(), &st) != 0) // Check if path exists
+    if (cwd.empty())
     {
-        send_error_html(connection, COLORED_ERROR(404), ""); // If no - error 404
+        send_error_html(connection, COLORED_ERROR(500), "Server root can not be resolved.");
         return;
     }
 
-    // options for function serve_dir()
+    std::string uri(_EXPAND(msg->uri));
+    const std::string prefix = "/dir/";
+    // Raw undecoded path with %XX
+    std::string raw_rel = uri.starts_with(prefix) ? uri.substr(prefix.size()) : "";
+
+    std::string decoded(raw_rel.size() + 1, '\0');
+    // Decode %XX encoded characters (makes it smaller, so won't overflow)
+    const int decoded_len = mg_url_decode(raw_rel.c_str(), raw_rel.size(), decoded.data(), decoded.size(), 0);
+
+    if (decoded_len < 0)
+    {
+        send_error_html(connection, COLORED_ERROR(400), "Bad path encoding.");
+        return;
+    }
+    decoded.resize(decoded_len);
+
+    // Reject embedded NUL bytes (e.g. %00)
+    if (decoded.find('\0') != std::string::npos)
+    {
+        send_error_html(connection, COLORED_ERROR(400), "Invalid path.");
+        return;
+    }
+
+    // Canonicalize and verify containment under cwd
+    auto status = resolve_status::invalid;
+    const std::string resolved = resolve_under_root(decoded, cwd, &status);
+    switch (status)
+    {
+        case resolve_status::ok: break;
+        case resolve_status::not_found:
+        {
+            send_error_html(connection, COLORED_ERROR(404), "The item does not exist.");
+            return;
+        }
+        case resolve_status::outside_root:
+        {
+            send_error_html(connection, COLORED_ERROR(403), "Access Denied.");
+            return;
+        }
+        case resolve_status::invalid:
+        default:
+        {
+            send_error_html(connection, COLORED_ERROR(400), "Invalid path.");
+            return;
+        }
+    }
+
+
+    std::string sanitized;
+    sanitized.reserve(decoded.size());
+    for (unsigned char ch : decoded)
+    {
+        if (ch < 0x20 || ch == 0x7f)
+            continue; // drop CR, LF, NUL, and control chars
+        if (ch == '\\' || ch == '"')
+            sanitized.push_back('\\');
+        sanitized.push_back(static_cast<char>(ch));
+    }
+
+    // Remove trailing slashes
+    while (cwd.size() > 1 && cwd.back() == '/')
+        cwd.pop_back();
+
+    // Options for serve_dir()
     struct mg_http_serve_opts opts{.root_dir = cwd.c_str()};
     std::string extra_header;
 
-    // If file is too big - serve as an attachment
+    struct stat st{ };
+    // If the file is too big - serve as an attachment
     if (st.st_size > MAX_INLINE_FILE_SIZE)
     {
         extra_header = "Content-Disposition: attachment; filename=\"";
-        extra_header += path_basename(sdpath);
+        extra_header += path_basename(sanitized);
         extra_header += "\"\r\n";
 
         opts.extra_headers = extra_header.c_str();
     }
 
-    // Copy everything up to uri
+    // Regenerate http message for serve_dir()
     std::string msgstrcp(msg->message.buf, msg->uri.buf);
-    msgstrcp += spath;
+    msgstrcp += decoded.starts_with('/') ? decoded : "/" + decoded;
 
     // Create fabricated http message for serve_dir()
     struct mg_http_message msg2{ };
     msg2.message = mg_str_n(msgstrcp.data(), msgstrcp.size());
-    msg2.uri = mg_str_n(msg2.message.buf + (msg->uri.buf - msg->message.buf), spath.size());
+    msg2.uri = mg_str_n(msg2.message.buf + (msg->uri.buf - msg->message.buf), msgstrcp.size() - (msg->uri.buf - msg->message.buf));
     msg2.method = msg->method;
     msg2.query = msg->query;
     msg2.proto = msg->proto;
@@ -662,22 +740,19 @@ inline id_t generate_id_and_send_email(
         id = random();
     if (pending_id_exists(id)) return 0;
 
-    // Set up the curl handle
-    CURL* curl = curl_easy_init();
-
     if (!curl)
     {
-        MG_ERROR(("[Send Email] Unable to initialize curl."));
-        send_error_html(connection, COLORED_ERROR(500), "Can't generate a verification link");
+        MG_ERROR(("[Send Email] Curl is not initialized."));
+        send_error_html(connection, COLORED_ERROR(500), "Can't generate a verification link.");
         return 0;
     }
 
     // Set the SMTP server and port
-    curl_easy_setopt(curl, CURLOPT_URL, server_verification_smtp_server);
+    curl_easy_setopt(curl, CURLOPT_URL, server_verification_smtp_server.c_str());
 
     // Set the username and password for authentication
-    curl_easy_setopt(curl, CURLOPT_USERNAME, server_verification_email);
-    curl_easy_setopt(curl, CURLOPT_PASSWORD, server_verification_email_password);
+    curl_easy_setopt(curl, CURLOPT_USERNAME, server_verification_email.c_str());
+    curl_easy_setopt(curl, CURLOPT_PASSWORD, server_verification_email_password.c_str());
 
     std::string link = "http" + std::string(connection->is_tls ? "s" : "") +
         "://" + server_address_str + "/verify/" + std::to_string(id);
@@ -693,7 +768,7 @@ inline id_t generate_id_and_send_email(
     MG_DEBUG(("Sending link [%s] to [%s]", link.c_str(), email.c_str()));
 
     struct curl_slist* recipients = nullptr;
-    curl_easy_setopt(curl, CURLOPT_MAIL_FROM, server_verification_email);
+    curl_easy_setopt(curl, CURLOPT_MAIL_FROM, server_verification_email.c_str());
     recipients = curl_slist_append(recipients, email.c_str());
     curl_easy_setopt(curl, CURLOPT_MAIL_RCPT, recipients);
 
@@ -708,8 +783,6 @@ inline id_t generate_id_and_send_email(
 
     // Clean up
     curl_slist_free_all(recipients);
-    curl_easy_cleanup(curl);
-    curl_global_cleanup();
 
     // Check for errors
     if (res != CURLE_OK)
@@ -778,7 +851,7 @@ inline void handle_register_html(struct mg_connection* connection, struct mg_htt
         return;
     }
 
-    if (server_verification_email == nullptr)
+    if (server_verification_email.empty())
     {
         MG_DEBUG(("Verification Email --- Enabled"));
         __user_map_t::value_type user{login, {email, password}};
@@ -788,7 +861,7 @@ inline void handle_register_html(struct mg_connection* connection, struct mg_htt
             return;
         }
 #ifdef ENABLE_FILESYSTEM_ACCESS
-        add_user(ftp_server, user);
+        add_user(*ftp_server, user);
 #endif
         mg_http_reply(connection, 200, "", "Success"); // TODO: Successful Creation Page
     }
@@ -806,7 +879,7 @@ inline void handle_register_html(struct mg_connection* connection, struct mg_htt
 
 inline void handle_verify_html(struct mg_connection* connection, const struct mg_http_message* msg)
 {
-    if (server_verification_email == nullptr)
+    if (server_verification_email.empty())
     {
         send_error_html(connection, COLORED_ERROR(405), "Email authorization in disabled");
         return;
@@ -824,7 +897,7 @@ inline void handle_verify_html(struct mg_connection* connection, const struct mg
     std::string uri(_EXPAND(msg->uri));
     strscanf(uri.c_str(), "/verify/%s", &id_ptr);
 
-    std::string id_str(secure_path(id_ptr ? id_ptr : ""));
+    std::string id_str((id_ptr ? id_ptr : ""));
     delete[] id_ptr;
 
     id_t id = 0;
@@ -850,7 +923,7 @@ inline void handle_verify_html(struct mg_connection* connection, const struct mg
 
     add_new_user(pending_user->second);
 #ifdef ENABLE_FILESYSTEM_ACCESS
-    add_user(ftp_server, pending_user->second);
+    add_user(*ftp_server, pending_user->second);
 #endif
 
     mg_http_reply(connection, 200, "", "Success");

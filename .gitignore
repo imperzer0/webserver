@@ -10,11 +10,11 @@
 /webpages/
 
 # All
-/debpackage/*
+/debian/*
 # except
-!/debpackage/makepkg.sh
+!/debian/make.sh
 
 # All
-/ftp/debpackage/*
+/ftp/debian/*
 # except
-!/ftp/debpackage/makepkg.sh
+!/ftp/debian/make.sh

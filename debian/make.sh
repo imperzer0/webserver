@@ -1,4 +1,7 @@
 #!/bin/bash
+
+set -eu
+
 pkgname="webserver"
 pkgver="3.0"
 makedepends=('build-essential' 'cmake' 'make' 'gcc' 'g++' 'openssl' 'libssl-dev' 'curl' 'libcurl4-openssl-dev')
@@ -11,6 +14,7 @@ srcdir="$(pwd)/src"
 DEBUG_BUILD=0
 INSTALL=0
 JUSTLOAD=0
+UPDATES=
 
 # Parse CL Arguments
 __POSITIONAL_ARGS__=()
@@ -29,13 +33,20 @@ while [[ $# -gt 0 ]]; do
       JUSTLOAD=1
       shift # past argument
       ;;
+    -u)
+      UPDATES="--yes"
+      shift # past argument
+      ;;
     -*)
       echo "Unknown option $1"
       echo ""
       echo "Available options:"
       echo "-d  : Build as Debug"
-      echo "-i  : Install right away"
-      echo "-l  : Just Load the functions without executing them"
+      echo "-u  : Yes to updates"
+      echo "-i  : Install"
+      echo "-l  : Load the functions only"
+      echo "      Meant to be used like this: \`source $0 -l\`."
+      echo "      It will bring DEB_... functions into the current shell for you to execute manually."
       exit 1
       ;;
     *)
@@ -49,15 +60,29 @@ set -- "${__POSITIONAL_ARGS__[@]}" # restore positional parameters
 
 
 
-MAKEPKG_install_deps() {
-  echo "-> MAKEPKG_install_deps($pkgname)"
+function DEB_update_upgrade() {
+  echo "-> DEB_update_upgrade()"
 
-  sudo apt-get install --yes ${makedepends[*]} || exit 10;
-  sudo apt-mark auto ${makedepends[*]};
+
+
+  sudo apt-get update || exit 11;
+  sudo apt-get upgrade "${UPDATES}" || exit 11;
 }
 
-MAKEPKG_init_dirs() {
-  echo "-> MAKEPKG_init_dirs($pkgname) in $(pwd)"
+function DEB_install_deps() {
+  echo "-> DEB_install_deps($pkgname)"
+
+  # shellcheck disable=SC2048
+  for package in ${makedepends[*]}; do
+    if [[ "$(dpkg-query -W -f='${db:Status-Status}\n')" != "installed" ]]; then
+      sudo apt-get install --yes "$package" >/dev/null && echo "Installed \"$package\"" || exit 10;
+      sudo apt-mark auto "$package"
+    fi
+  done
+}
+
+function DEB_init_dirs() {
+  echo "-> DEB_init_dirs($pkgname) in $(pwd)"
 
   rm -rfv "$srcdir" && echo "Removed old source directory" || exit 1;
   rm -rfv "$pkgdir" && echo "Removed old package directory" || exit 1;
@@ -67,9 +92,9 @@ MAKEPKG_init_dirs() {
   cd "$srcdir" || exit 1;
 }
 
-MAKEPKG_copy_files() {
+function DEB_copy_files() {
   _srcprefix="../.."
-  echo "-> MAKEPKG_copy_files($pkgname:$_srcprefix->$srcdir) in $(pwd)"
+  echo "-> DEB_copy_files($pkgname:$_srcprefix->$srcdir) in $(pwd)"
 
   cp -rfv "$_srcprefix/CMakeLists.txt" "$srcdir/.";
 
@@ -96,15 +121,15 @@ MAKEPKG_copy_files() {
   done
 }
 
-MAKEPKG_prepare() {
-  echo "-> MAKEPKG_prepare($pkgname) in $(pwd)"
+function DEB_prepare() {
+  echo "-> DEB_prepare($pkgname) in $(pwd)"
 
   _cwd="$(pwd)"
 
-  cd "ftp/debpackage" || exit 3;
+  cd "ftp/debian" || exit 3;
 
   echo " >> Executing makepkg.sh in [$(pwd)]..."
-  bash "makepkg.sh" && echo "Success" || exit 3;
+  bash "make.sh" && echo "Success" || exit 3;
 
   sudo dpkg --unpack "fineftp-server.deb" || exit 3;
   sudo apt-get install --yes --fix-broken || exit 3;
@@ -114,8 +139,8 @@ MAKEPKG_prepare() {
   cd "$_cwd" || exit 3;
 }
 
-MAKEPKG_build() {
-  echo "-> MAKEPKG_build($pkgname\[v$pkgver]) in $(pwd)"
+function DEB_build() {
+  echo "-> DEB_build($pkgname\[v$pkgver]) in $(pwd)"
 
   _package_version=" ($pkgver)"
   _BUILD_TYPE=Release
@@ -127,14 +152,14 @@ MAKEPKG_build() {
   make -j 8 || exit 5;
 }
 
-MAKEPKG_package() {
-  echo "-> MAKEPKG_package($pkgname) in $(pwd)"
+function DEB_package() {
+  echo "-> DEB_package($pkgname) in $(pwd)"
 
   rm -rfv "${pkgdir:?}/usr/bin/$pkgname" || exit 6;
   install -Dm755 "$srcdir/$pkgname" "${pkgdir:?}/usr/bin/$pkgname" || exit 6;
 }
 
-MAKEPKG_create_control_file() {
+function DEB_create_control_file() {
   mkdir -p "$pkgdir/DEBIAN"
   cat <<EOF > "$pkgdir/DEBIAN/control"
 Package: $pkgname
@@ -144,12 +169,12 @@ Priority: optional
 Maintainer: imperzer0 <dmytroperets@gmail.com>
 Architecture: $(dpkg --print-architecture)
 Depends: gcc, g++, openssl, libssl-dev, curl, libcurl4-openssl-dev, fineftp-server
-Description: Lightweight web server written in c++ for linux with ftp support
+Description: Lightweight web server with ftp support
 EOF
 }
 
-MAKEPKG_dpkg_build() {
-  echo "-> MAKEPKG_dpkg_build($pkgname) in $(pwd)"
+function DEB_dpkg_build() {
+  echo "-> DEB_dpkg_build($pkgname) in $(pwd)"
 
   cd ..
   dpkg-deb --verbose --root-owner-group --build "./$pkgname" || exit 8;
@@ -157,14 +182,26 @@ MAKEPKG_dpkg_build() {
 
 
 if [ $JUSTLOAD -eq 0 ]; then
-  MAKEPKG_install_deps;
-  MAKEPKG_init_dirs;
-  MAKEPKG_copy_files;
-  MAKEPKG_prepare;
-  MAKEPKG_build;
-  MAKEPKG_package;
-  MAKEPKG_create_control_file;
-  MAKEPKG_dpkg_build;
+  DEB_update_upgrade;
+  DEB_install_deps;
+  DEB_init_dirs;
+  DEB_copy_files;
+  DEB_prepare;
+  DEB_build;
+  DEB_package;
+  DEB_create_control_file;
+  DEB_dpkg_build;
+else
+  export -f DEB_update_upgrade;
+  export -f DEB_install_deps;
+  export -f DEB_init_dirs;
+  export -f DEB_copy_files;
+  export -f DEB_prepare;
+  export -f DEB_build;
+  export -f DEB_package;
+  export -f DEB_create_control_file;
+  export -f DEB_dpkg_build;
+  set +eu
 fi
 
 
