@@ -14,6 +14,7 @@ srcdir="$(pwd)/src"
 DEBUG_BUILD=0
 INSTALL=0
 JUSTLOAD=0
+UPDATES=
 
 # Parse CL Arguments
 __POSITIONAL_ARGS__=()
@@ -32,11 +33,16 @@ while [[ $# -gt 0 ]]; do
       JUSTLOAD=1
       shift # past argument
       ;;
+    -u)
+      UPDATES="--yes"
+      shift # past argument
+      ;;
     -*)
       echo "Unknown option $1"
       echo ""
       echo "Available options:"
       echo "-d  : Build as Debug"
+      echo "-u  : Yes to updates"
       echo "-i  : Install"
       echo "-l  : Load the functions only"
       echo "      Meant to be used like this: \`source $0 -l\`."
@@ -57,8 +63,10 @@ set -- "${__POSITIONAL_ARGS__[@]}" # restore positional parameters
 function DEB_update_upgrade() {
   echo "-> DEB_update_upgrade()"
 
+
+
   sudo apt-get update || exit 11;
-  sudo apt-get upgrade || exit 11;
+  sudo apt-get upgrade "${UPDATES}" || exit 11;
 }
 
 function DEB_install_deps() {
