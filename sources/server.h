@@ -13,23 +13,25 @@
 
 
 #define _PRINT(mg_str) (int)mg_str.len, mg_str.buf
+#define _SPRINT(stdstring) stdstring.size(), stdstring.c_str()
 #define _EXPAND(mg_str) mg_str.buf, (int)mg_str.len
 #define _MATCH_CSTR(str) mg_str(str), nullptr
 
 
-extern const char* http_address;
-extern const char* https_address;
-extern const char* tls_path;
-extern const char* server_verification_email;
-extern const char* server_verification_email_password;
-extern const char* server_verification_smtp_server;
+extern std::string http_address;
+extern std::string https_address;
+extern std::string ftp_address;
+extern std::string tls_path;
+extern std::string server_verification_email;
+extern std::string server_verification_email_password;
+extern std::string server_verification_smtp_server;
 extern long log_level, hexdump;
 
 #ifdef ENABLE_FILESYSTEM_ACCESS
 extern pthread_mutex_t ftp_callback_mutex;
 #endif
 
-extern void server_initialize();
+extern void server_init();
 extern void server_run();
 
 

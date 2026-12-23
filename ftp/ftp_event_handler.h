@@ -8,8 +8,11 @@
 #include <memory>
 #include "ftp_user.h"
 
+// Executes before the packet is sent
 typedef void (*on_send_fn)(const std::string& raw_message);
+// Executes as soon as the packet is received
 typedef void (*on_receive_fn)(const std::string& packet_string);
+// Executes after a received command has been processed
 typedef void (*on_process_fn)(
         const std::string& ftp_command, const std::string& parameters,
         const std::string& ftp_working_directory, std::shared_ptr<::fineftp::FtpUser> ftp_user
