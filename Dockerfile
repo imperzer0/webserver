@@ -26,7 +26,7 @@ RUN ls -alshp *
 # Build archlinux package
 WORKDIR /webserver/debian/
 USER webserver
-RUN bash make.sh
+RUN bash make.sh -u
 
 
 ### APP Container ###
