@@ -15,7 +15,8 @@ typedef void (*on_receive_fn)(const std::string& packet_string);
 // Executes after a received command has been processed
 typedef void (*on_process_fn)(
         const std::string& ftp_command, const std::string& parameters,
-        const std::string& ftp_working_directory, std::shared_ptr<::fineftp::FtpUser> ftp_user
+        const std::string& ftp_working_directory,
+        const std::string& username, std::shared_ptr<::fineftp::FtpUser> ftp_user
     );
 
 template <typename Fn_>

@@ -80,7 +80,6 @@ add_executable(webserver
         sources/customizations.cpp
         sources/tools.cpp
         sources/users.cpp
-        ftp/ftp_event_handler.cpp
 )
 
 target_link_libraries(webserver pthread OpenSSL::SSL OpenSSL::Crypto fineftp-server curl)

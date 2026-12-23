@@ -19,10 +19,12 @@
 // Note: If you leave a list empty it will have no effect
 //
 
+// Allow only these mail servers
 std::set<std::string> server_verification_email_hosts_whitelist{
     // Add hostnames here as comma separated list of strings: "str1", "str2", "str3" ... "strn"
 };
 
+// Block these mail servers
 std::set<std::string> server_verification_email_hosts_blacklist{
     // Add hostnames here as comma separated list of strings: "str1", "str2", "str3" ... "strn"
 };
@@ -48,9 +50,9 @@ void register_additional_handlers()
 
     // For ftp:
     // You can inject code into 3 predefined spots:
-    //   on_receive_fn
-    //   on_process_fn
-    //   on_send_fn
+    //   on_send
+    //   on_receive
+    //   on_process
     //
     // ftp_injected<on_..._fn>::$().add([](arguments...)
     //     {
@@ -65,133 +67,51 @@ void register_additional_handlers()
 #ifdef ENABLE_FILESYSTEM_ACCESS
 typedef struct
 {
-    unsigned long long recent_uploads_count;
-    std::list<std::pair<std::string, std::string>> recent_uploaded_files;
+    unsigned long total_users, total_files;
+    std::set<std::string> online_users;
 } dashboard_data;
 
-static dashboard_data statistics = {.recent_uploads_count = 0, .recent_uploaded_files = { }};
-
-
-// Registers a function for delayed execution.
-// .schedule() - registers it
-// .() - executes it
-// Works only with on_process_fn function type
-class scheduled_handler
-{
-public:
-    scheduled_handler(
-            on_process_fn fn, std::string ftp_command, std::string parameters,
-            std::string ftp_working_directory, std::shared_ptr<::fineftp::FtpUser> ftp_user
-        ) :
-        handler(fn), ftp_command(std::move(ftp_command)), parameters(std::move(parameters)),
-        ftp_working_directory(std::move(ftp_working_directory)), ftp_user(std::move(ftp_user)) { }
-
-    scheduled_handler() = default;
-
-    void schedule(
-            on_process_fn handler, std::string ftp_command, std::string parameters,
-            std::string ftp_working_directory, std::shared_ptr<::fineftp::FtpUser> ftp_user
-        )
-    {
-        if (handler == nullptr)
-        {
-            this->handler = handler;
-            this->ftp_command = std::move(ftp_command);
-            this->parameters = std::move(parameters);
-            this->ftp_working_directory = std::move(ftp_working_directory);
-            this->ftp_user = std::move(ftp_user);
-        }
-    }
-
-    static scheduled_handler& $() { return *_this; }
-
-    void operator()()
-    {
-        if (this->handler == nullptr) return;
-
-        this->handler(ftp_command, parameters, ftp_working_directory, ftp_user);
-        this->handler = nullptr;
-    }
-
-private:
-    static scheduled_handler* _this;
-
-    on_process_fn handler = nullptr;
-    std::string ftp_command;
-    std::string parameters;
-    std::string ftp_working_directory;
-    std::shared_ptr<::fineftp::FtpUser> ftp_user;
-};
-
-scheduled_handler* scheduled_handler::_this = new scheduled_handler();
+static dashboard_data statistics = {.total_users = 0, .total_files = 0, .online_users = { }};
 
 #endif
 
 
+unsigned long count_all_files(std::string path)
+{
+    unsigned long count = 0;
+    for (std::filesystem::recursive_directory_iterator it(path);
+         it != std::filesystem::recursive_directory_iterator{ }; ++it)
+        if (it->is_regular_file())
+            ++count;
+    return count;
+}
+
 void file_stats_dashboard()
 {
 #ifdef ENABLE_FILESYSTEM_ACCESS
-    // Here is an example of a dashboard that counts uploaded files
+
+    statistics.total_files = count_all_files(getcwd());
+    statistics.total_users = 0;
+
+    // Here is an example of a dashboard
     register_path_handler(
-        "/dashboard", "View statistics on dashboard",
+        "/dashboard", "View Dashboard",
         [](struct mg_connection* connection, struct mg_http_message* msg)
         {
-            std::string appendix;
-            for (auto& f : statistics.recent_uploaded_files)
-            {
-                appendix += "<li><a href=\"/dir/" + f.second + "\">" + f.first + "</a></li>\n";
-                MG_INFO(("Indexed '%s' => '%s'.", f.first.c_str(), f.second.c_str()));
-            }
-
             mg_http_reply(
                 connection, 200, "", RESOURCE(dashboard_html),
-                statistics.recent_uploads_count, appendix.c_str()
+                statistics.online_users.size(), statistics.total_users, statistics.total_files
             );
         }
     );
 
     ftp_injected<on_process_fn>::$().add([](
             const std::string& ftp_command, const std::string& parameters, const std::string& ftp_working_directory,
-            std::shared_ptr<::fineftp::FtpUser> ftp_user
+            const std::string& username, std::shared_ptr<::fineftp::FtpUser> ftp_user
         )
         {
-            scheduled_handler::$()(); // Execute previously registered function
-
-            if (ftp_command == "STOR")
-            {
-                // Register for execution next time
-                scheduled_handler::$().schedule(
-                    [](
-                        const std::string& ftp_command, const std::string& parameters,
-                        const std::string& ftp_working_directory,
-                        std::shared_ptr<::fineftp::FtpUser> ftp_user
-                    )
-                    {
-                        std::string filepath;
-                        if (!parameters.empty() && (parameters[0] == '/'))
-                            filepath = parameters;
-                        else
-                            filepath = ftp_working_directory + "/" + parameters;
-
-                        std::string local_root_path = ftp_user->local_root_path_;
-                        while (local_root_path.ends_with('/')) local_root_path.pop_back();
-                        filepath = local_root_path + "/" + filepath;
-
-                        struct stat st{ };
-                        if (::stat(filepath.c_str(), &st) == 0 && S_ISREG(st.st_mode))
-                        {
-                            ++statistics.recent_uploads_count;
-
-                            filepath.erase(filepath.size() - 5); // remove .part additional extension
-                            std::filesystem::path base(getcwd());
-                            std::filesystem::path fpath(filepath);
-                            statistics.recent_uploaded_files.emplace_front(path_basename(filepath), std::filesystem::relative(fpath, base).string());
-                            while (statistics.recent_uploaded_files.size() > MAX_RECENT_UPLOAD_RECORDS_COUNT)
-                                statistics.recent_uploaded_files.pop_back();
-                        }
-                    }, ftp_command, parameters, ftp_working_directory, std::move(ftp_user)
-                );
-            }
+            if (ftp_command == "CWD")
+                statistics.online_users.insert(username);
         });
 #endif
 }
