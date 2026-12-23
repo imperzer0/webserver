@@ -67,7 +67,7 @@ function DEB_install_deps() {
   # shellcheck disable=SC2048
   for package in ${makedepends[*]}; do
     if [[ "$(dpkg-query -W -f='${db:Status-Status}\n')" != "installed" ]]; then
-      sudo apt-get install --yes "$package" || exit 10;
+      sudo apt-get install --yes "$package" >/dev/null && echo "Installed \"$package\"" || exit 10;
       sudo apt-mark auto "$package"
     fi
   done
