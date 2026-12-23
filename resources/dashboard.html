@@ -10,21 +10,17 @@
         html {
             height: 100%;
             width: 100%;
-            background: #171717;
-        }
-
-        ::-webkit-input-placeholder {
-            color: #1f1f1f;
+            background: #fefefe;
         }
 
         p {
-            color: #aaaaaa;
+            color: #666666;
             font-size: 1rem;
             margin: 10px;
         }
 
         h1, h2, h3 {
-            color: #fff;
+            color: #333333;
             font-weight: 400;
             margin: 10px;
         }
@@ -41,29 +37,21 @@
             font-size: 1.2rem;
         }
 
-        a {
+        a, a:visited {
             text-decoration: none;
-            color: #1b6d85;
-        }
-
-        a:active {
-            color: #761c19;
+            color: #00a2d1;
         }
 
         a:hover {
             color: #5bc0de;
         }
 
-        a:visited {
-            color: #8a6d3b;
-        }
-
-        a:visited:hover {
-            color: #9d9d9d;
+        a:active {
+            color: #e70600;
         }
 
         ol {
-            color: #2e6da4;
+            color: #0078c3;
         }
 
         ol li {
@@ -75,17 +63,15 @@
             height: 100%;
             padding: 3%;
             -webkit-transition: padding 0.5s ease-in-out;
-            -moz-transition: padding 0.5s ease-in-out;
-            -ms-transition: padding 0.5s ease-in-out;
-            -o-transition: padding 0.5s ease-in-out;
             transition: padding 0.5s ease-in-out;
-            background: #171717;
         }
 
         main.l-main .content-wrapper {
             padding: 25px;
             height: 100%;
             overflow: auto;
+            max-width: 50rem;
+            margin: auto;
         }
 
         main.l-main .content-wrapper .page-entry {
@@ -96,7 +82,7 @@
         }
 
         main.l-main .content-wrapper--with-bg .page-entry {
-            background: #1f1f1f;
+            background: #e1e1e1;
             border-radius: 3px;
             border: 1px solid #000;
             padding: 25px;
@@ -106,26 +92,34 @@
             font-weight: 600;
             margin-top: 0;
             margin-bottom: 25px;
+            text-align: center;
         }
 
         .page-entry span {
-            color: #afaf1f;
+            color: #000000;
+        }
+
+        .page-entry span.online {
+            color: #3b8103;
+        }
+
+        hr {
+            border-style: dashed;
+            margin: 1rem;
         }
     </style>
 </head>
+<div class="navbar"><a href="/">Go back</a></div>
+<div class="navbar-placeholder"></div>
 <main class="l-main">
     <div class="content-wrapper content-wrapper--with-bg">
         <h1 class="page-title">Dashboard</h1>
         <div class="page-entry">
-            <p>Recently all users uploaded <span>%llu</span> files total</p>
-        </div>
-        <div class="page-entry">
-            <h3>Recent files</h3>
-            <ol>
-                %s
-            </ol>
+            <p>Online Users: <span class="online">%lu</span></p>
+            <p>Total Users: <span>%lu</span></p>
+            <hr>
+            <p>Total Files: <span>%lu</span></p>
         </div>
     </div>
 </main>
-<div class="navbar"><a href="/">Go back</a></div>
 </html>

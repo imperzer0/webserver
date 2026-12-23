@@ -505,7 +505,7 @@ static void list_dir(
         "<style>body, html { margin: 0; padding: 0; }\n table { margin: 10px; }\n"
         "h1 { margin: 10px; }\n th,td {text-align: left; padding-right: 1em;"
         "font-size: 1rem; } </style></head>"
-        "<body> <div class=\"navbar\"> <a href=\"/\">Go back</a> </div>"
+        "<body> <div class=\"navbar\"> <a href=\"/\">Go back</a> </div> <div class=\"navbar-placeholder\"></div>"
         "<h1>Index of %.*s</h1> <table cellpadding=\"0\"> <thead>"
         "<tr> <th> <a href=\"#\" rel=\"0\">Name</a> </th>"
         "<th> <a href=\"#\" rel=\"1\">Modified</a> </th>"

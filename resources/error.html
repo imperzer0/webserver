@@ -13,27 +13,16 @@
             margin: 0;
         }
 
-        a,
-        a:visited {
-            color: #fff;
-            outline: none;
-            text-decoration: none;
-        }
-
-        a:hover,
-        a:focus,
-        a:visited:hover {
-            color: #fff;
-            text-decoration: none;
-        }
-
         * {
             paading: 0;
             margin: 0;
         }
 
-        #oopss {
-            background: #231c09;
+        body {
+            background: #f1f1f1;
+        }
+
+        #oops {
             text-align: center;
             margin-bottom: 50px;
             font-weight: 400;
@@ -43,26 +32,18 @@
             height: 100%;
             line-height: 1.5em;
             z-index: 9999;
-            left: 0px;
+            left: 0;
         }
 
         #error-text {
             top: 30%;
             position: relative;
             font-size: 40px;
-            color: #eee;
-        }
-
-        #error-text a {
-            color: #eeeaaa;
-        }
-
-        #error-text a:hover {
-            color: #fff;
+            color: #333333;
         }
 
         #error-text p {
-            color: #eee;
+            color: #333333;
             margin: 70px 0 0 0;
         }
 
@@ -78,19 +59,17 @@
         #error-text span {
             position: relative;
             background: %s;
-            color: #fff;
+            color: #000000;
             font-size: 300%;
             padding: 20px 20px 0;
             border-radius: 5px;
             font-weight: bolder;
-            transition: all .5s;
             cursor: pointer;
             margin: 40px 0;
         }
 
         #error-text span:hover {
             background: %s;
-            color: #fff;
             -webkit-animation: jelly .5s;
             -moz-animation: jelly .5s;
             -ms-animation: jelly .5s;
@@ -149,35 +128,10 @@
             }
         }
 
-        /* CSS Error Page Responsive */
-
-        @media only screen and (max-width: 640px) {
-            #error-text span {
-                font-size: 200%;
-            }
-
-            #error-text a:hover {
-                color: #fff;
-            }
-        }
-
-        .back:active {
-            -webkit-transform: scale(0.95);
-            -moz-transform: scale(0.95);
-            transform: scale(0.95);
-            background: %s;
-            color: #fff;
-        }
-
-        .back:hover {
-            background: #919191;
-            color: #fff;
-        }
-
-        .back {
+        .back, .back:visited {
             text-decoration: none;
             background: #6b6b6b;
-            color: #fff;
+            color: #fefefe;
             padding: 10px 20px;
             font-size: 20px;
             font-weight: 700;
@@ -187,12 +141,25 @@
             -webkit-transform: scale(1);
             -moz-transform: scale(1);
             transform: scale(1);
-            transition: all 0.3s ease-in;
+        }
+
+        .back:hover {
+            color: #000000;
+        }
+
+        .back:active {
+            -webkit-transform: scale(0.95);
+            -moz-transform: scale(0.95);
+            transform: scale(0.95);
+            background: %s;
+            color: #ffffff;
         }
     </style>
 </head>
 <body>
-<div id='oopss'>
+<div class="navbar"><a href="/">Go back</a></div>
+<div class="navbar-placeholder"></div>
+<div id='oops'>
     <div id='error-text'>
         <span>%d</span>
         <p>%s</p>
